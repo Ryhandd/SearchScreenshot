@@ -9,10 +9,12 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.util.regex.Pattern
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -58,15 +60,21 @@ object Phone {
 
     // ---- windows of Android itself ----
 
+    /** Presses a button until it is gone. Android ignores taps on a window that has only just appeared. */
+    fun press(button: BySelector, problem: String) {
+        eventually(20) { assertTrue(problem, device.hasObject(button)) }
+        eventually(20) {
+            device.findObject(button)?.click()
+            SystemClock.sleep(700)
+            assertFalse("the button does not react: $button", device.hasObject(button))
+        }
+        device.waitForIdle()
+    }
+
     /** Presses a button of the photo permission window: `allow` also stands for "allow all". */
     fun permission(allow: Boolean) {
         val id = if (allow) "permission_allow(_all)?_button" else "permission_deny(_and_dont_ask_again)?_button"
-        eventually(20) {
-            val button = device.findObject(By.res(Pattern.compile(".*:id/$id")))
-                ?: throw AssertionError("The permission window has no button $id")
-            button.click()
-        }
-        device.waitForIdle()
+        press(By.res(Pattern.compile(".*:id/$id")), "The permission window has no button $id")
     }
 
     /** Android asks "allow this app to move the photo to the trash?". */
@@ -74,14 +82,8 @@ object Phone {
         eventually(20) { assertTrue("Android did not ask for a confirmation", device.hasObject(By.res("android:id/button1"))) }
 
     /** Answers that question. */
-    fun confirm(yes: Boolean) {
-        eventually(20) {
-            val button = device.findObject(By.res(if (yes) "android:id/button1" else "android:id/button2"))
-                ?: throw AssertionError("Android did not ask for a confirmation")
-            button.click()
-        }
-        device.waitForIdle()
-    }
+    fun confirm(yes: Boolean) =
+        press(By.res(if (yes) "android:id/button1" else "android:id/button2"), "Android did not ask for a confirmation")
 
     fun waitForPrompt(title: String) =
         eventually(15) { assertTrue("Android did not show \"$title\"", device.hasObject(By.text(title))) }

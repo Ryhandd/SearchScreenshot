@@ -52,18 +52,12 @@ class FirstStartTest {
 
         // Two photos chosen in Android's own picker.
         Sss.tapText("Ubah")
-        eventually(20) {
-            (Phone.device.findObject(By.res(Pattern.compile(".*:id/permission_allow_selected_button")))
-                ?: throw AssertionError("no choice for some photos")).click()
-        }
+        Phone.press(By.res(Pattern.compile(".*:id/permission_allow_selected_button")), "no choice for some photos")
         val photo = By.desc(Pattern.compile("(Photo|Foto) .*"))
         eventually(30) { assertTrue("the picker shows no photos", Phone.device.findObjects(photo).size >= 2) }
         Phone.device.findObjects(photo).take(2).forEach { it.click() }
         Phone.keep("sebagian-2-pemilih-android")
-        eventually(15) {
-            (Phone.device.findObject(By.text(Pattern.compile("(?i)(add|allow|done|tambahkan|izinkan|selesai).*")))
-                ?: throw AssertionError("the picker has no button to finish")).click()
-        }
+        Phone.press(By.text(Pattern.compile("(?i)(add|allow|done|tambahkan|izinkan|selesai).*")), "the picker has no button to finish")
         Sss.summary("2 screenshot", 30)
         assertTrue(Phone.device.hasObject(notice))
 

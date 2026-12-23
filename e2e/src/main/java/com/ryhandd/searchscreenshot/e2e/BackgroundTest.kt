@@ -54,7 +54,12 @@ class BackgroundTest {
             val jobs = Phone.sh("dumpsys jobscheduler ${Sss.ID}")
             assertTrue("nothing is waiting for new screenshots", "${Sss.ID}/.scan.ScanJob" in jobs)
         }
-        if (Sss.isRunning()) Phone.sh("am kill ${Sss.ID}; sleep 1; kill -9 $(pidof ${Sss.ID})")
+        // Android goes through all photos after a start, and rightly wakes the app for that. Wait until it stays closed.
+        eventually(120) {
+            if (Sss.isRunning()) Phone.sh("am kill ${Sss.ID}; sleep 1; kill -9 $(pidof ${Sss.ID})")
+            SystemClock.sleep(10_000)
+            assertFalse("the app does not come to rest", Sss.isRunning())
+        }
         takeScreenshotAndWait()
     }
 

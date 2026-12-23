@@ -18,7 +18,7 @@ import com.ryhandd.searchscreenshot.core.Word
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.suspendCoroutine
 
 /** Reads text from images with the model that ships inside the app, so no connection is ever needed. */
 class Ocr(private val context: Context) {
@@ -76,7 +76,8 @@ class Ocr(private val context: Context) {
     }
 
     private suspend fun recognise(bitmap: Bitmap): List<Line> {
-        val result = suspendCancellableCoroutine<Text> { waiting ->
+        // Cannot be cancelled half way: the bitmap must not be recycled while it is still being read.
+        val result = suspendCoroutine<Text> { waiting ->
             client.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { waiting.resume(it) }
                 .addOnFailureListener { waiting.resumeWithException(it) }

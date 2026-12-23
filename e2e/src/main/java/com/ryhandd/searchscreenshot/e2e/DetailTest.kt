@@ -3,6 +3,7 @@ package com.ryhandd.searchscreenshot.e2e
 import android.content.ContentResolver
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -86,13 +87,16 @@ class DetailTest {
         Sss.open(Sample.BANK)
         Inbox.shared = null
         Sss.tap("share")
-        eventually(30) {
+        eventually(40) {
             val target = device.findObject(By.text("Uji Terima"))
             if (target == null) {
                 // The list of apps can be longer than the screen.
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
                 throw AssertionError("the receiving app is not offered")
             }
+            val spot = target.visibleCenter
+            SystemClock.sleep(800)
+            assertEquals("the list of apps still moves", spot, target.visibleCenter)
             target.click()
         }
         val shared = eventually(15) { Inbox.shared ?: throw AssertionError("nothing arrived") }
