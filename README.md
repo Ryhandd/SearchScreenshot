@@ -41,7 +41,7 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 
 | | Fitur | Keterangan |
 |---|---|---|
-| 🔎 | **Cari isi screenshot** | Hasil muncul sambil mengetik. Bisa beberapa kata sekaligus dengan urutan bebas, dan `350000` juga menemukan `Rp350.000`. Kata yang hurufnya salah terbaca (`l` jadi `I`, `rn` jadi `m`, `0` jadi `O`) tetap ketemu. |
+| 🔎 | **Cari isi screenshot** | Hasil muncul sambil mengetik. Bisa beberapa kata sekaligus dengan urutan bebas, dan `350000` juga menemukan `Rp350.000`. Kata 5 huruf ke atas tetap ketemu walau ada hurufnya yang salah terbaca (`l` jadi `I`, `rn` jadi `m`, `0` jadi `O`). |
 | 🖍️ | **Sorotan di gambar** | Kata yang cocok distabilo tepat di tempatnya. Kalau ada banyak, tinggal lompat dari satu ke berikutnya. |
 | 🗂️ | **Filter jenis** | Transaksi, resi, chat, dan link. Jenisnya ditentukan otomatis dari isi teksnya. |
 | 📅 | **Filter tanggal** | Hari ini, 7 hari, 30 hari, tahun ini, atau rentang tanggal sendiri. |
@@ -84,6 +84,7 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 
 - Yang dibaca baru **huruf Latin** (Indonesia, Inggris, dan sejenisnya).
 - Yang dihitung screenshot adalah gambar di folder yang namanya memuat *Screenshot*, *Screencapture*, atau *Tangkapan layar*, dan gambar yang nama filenya diawali *Screenshot*.
+- Hasil bacanya sangat dekat, tapi tidak selalu tepat 100%, apalagi untuk tulisan kecil atau di atas foto. Untuk nomor rekening dan link yang penting, cocokkan dulu dengan gambarnya.
 - Jenis ditentukan dengan aturan sederhana, jadi sesekali bisa meleset. Pencariannya sendiri tidak bergantung pada jenis.
 - Membaca semua screenshot lama butuh waktu di awal. Sambil menunggu, yang sudah terbaca bisa langsung dicari.
 - HP yang agresif menghemat baterai bisa menunda scan otomatis. Screenshot yang tertunda dibaca begitu aplikasinya dibuka.
@@ -91,7 +92,7 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 ## Cara kerja
 
 1. Android membangunkan aplikasi sebentar tiap ada gambar baru. Di sela itu tidak ada proses yang jalan.
-2. Teksnya dibaca di HP dengan [ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), yang modelnya sudah ada di dalam APK. Screenshot panjang dibaca per potongan.
+2. Teksnya dibaca di HP dengan [ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), yang modelnya sudah ada di dalam APK. Screenshot panjang dibaca per potongan, dan baris yang meragukan dibaca ulang lalu diambil hasil yang paling banyak disepakati.
 3. Teks dan letak tiap kata disimpan di SQLite. Letak itulah yang dipakai untuk menggambar sorotan.
 
 | Folder | Isi |

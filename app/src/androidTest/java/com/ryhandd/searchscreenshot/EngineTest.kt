@@ -119,6 +119,31 @@ class EngineTest {
         assertTrue("$last", abs(last.bottom - (100 + (count - 1) * 82)) < 30)
     }
 
+    /** Read only once, some of these came out as "examnple.com", "VWITA", "3kVWmNz9" or "bit. ly/3 kWmNz9". */
+    @Test fun readsLinksAndCodesToTheLetter() = runBlocking {
+        val light = listOf(
+            30f to "Jumat bit.ly/3kWmNz9 mentega rekening basis lari roti daging ongkos",
+            30f to "Ikan warna ruangan ayam aman tahun tiba unduh wortel mewah akun",
+            38f to "Bit.ly/3kWmNz9 lengkap mungkin No. 14 WIFI tolong",
+            42f to "Sabtu daftar.example.com/seminar-ui teh teh",
+            44f to "Transfer BRI ke BNI 0812-3456-7890",
+        )
+        val dark = listOf(
+            30f to "Https://toko.example.com/sepatu-lari kurir alamat ibu peserta aman",
+            34f to "Rp350.000 08.45 WITA sayur layar kabel menit",
+            34f to "Akun pendaftaran 08.45 WITA aman mnemonic LX4471920385",
+            46f to "Bit.ly/3kWmNz9 memakai minyak tomat",
+            46f to "https://wa.me/628123456789",
+        )
+        for ((lines, drawing) in listOf(
+            light to Drawing(1080, 700, Color.WHITE, Color.rgb(29, 33, 38)),
+            dark to Drawing(1080, 700, Color.rgb(17, 27, 33), Color.rgb(233, 237, 239)),
+        )) {
+            lines.forEachIndexed { i, (size, text) -> drawing.text(text, 60f, 120f + i * 110, size) }
+            assertEquals(lines.joinToString("\n") { it.second }, ocr.read(drawing.save("huruf.png")).text)
+        }
+    }
+
     @Test fun imageWithoutTextGivesAnEmptyPage() = runBlocking {
         val page = ocr.read(Drawing(1080, 1200, Color.rgb(159, 198, 230), Color.BLACK).save("polos.png"))
         assertEquals(emptyList<Line>(), page.lines)

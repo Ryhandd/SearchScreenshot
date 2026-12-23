@@ -1,10 +1,12 @@
 package com.ryhandd.searchscreenshot.e2e
 
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import java.util.regex.Pattern
+import kotlin.math.abs
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -73,9 +75,7 @@ class LockTest {
         Sss.summary("${Sample.entries.size} screenshot")
 
         // The list of recent apps must not give the content away either.
-        device.pressRecentApps()
-        SystemClock.sleep(2500)
-        Phone.keep("kunci-4-aplikasi-terakhir")
+        assertFalse("recent apps show the content of the locked app", contentInRecentApps("kunci-4-aplikasi-terakhir"))
 
         // A new process starts locked.
         Sss.loseProcess()
@@ -99,6 +99,26 @@ class LockTest {
         Sss.start()
         eventually { assertTrue(Sss.has("settings_screen")) }
         assertFalse(Sss.has("locked"))
+
+        // Without the lock the content is there, so looking for it above meant something.
+        device.pressBack()
+        Sss.summary("${Sample.entries.size} screenshot")
+        assertTrue("the check of the recent apps does not work", contentInRecentApps("kunci-6-aplikasi-terakhir-tanpa-kunci"))
+    }
+
+    /** Opens the recent apps from the home screen and looks for the blue of the newest screenshot in the gallery. */
+    private fun contentInRecentApps(name: String): Boolean {
+        SystemClock.sleep(1500) // the pictures in the gallery
+        Sss.leave()
+        device.pressRecentApps()
+        SystemClock.sleep(3000)
+        Phone.keep(name)
+        val screen = Phone.picture()
+        val pixels = IntArray(screen.width * screen.height)
+        screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
+        val blue = pixels.count { abs(Color.red(it) - 0x1A) < 14 && abs(Color.green(it) - 0x56) < 14 && abs(Color.blue(it) - 0xC4) < 20 }
+        device.pressHome()
+        return blue > 1500
     }
 
     @Test fun locksWithAFingerprint() {

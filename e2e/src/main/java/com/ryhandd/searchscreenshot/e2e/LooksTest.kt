@@ -2,6 +2,7 @@ package com.ryhandd.searchscreenshot.e2e
 
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.Direction
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,10 @@ class LooksTest {
         Sss.summary("${Sample.entries.size} screenshot")
         SystemClock.sleep(1500) // thumbnails
         Phone.keep("$name-1-galeri")
+        Sss.find("gallery").fling(Direction.DOWN)
+        SystemClock.sleep(1500)
+        Phone.keep("$name-1-galeri-akhir")
+        Sss.find("gallery").fling(Direction.UP)
 
         Sss.type("sepatu")
         Sss.summary(SHOES)

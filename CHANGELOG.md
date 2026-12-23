@@ -3,7 +3,7 @@
 Semua perubahan penting pada SearchScreenshot dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), versi mengikuti [SemVer](https://semver.org/lang/id/).
 
-## [1.0.0] - 2026-12-23
+## [1.0.0] - 2026-12-24
 
 Rilis pertama.
 

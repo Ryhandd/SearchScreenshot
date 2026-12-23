@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
@@ -13,12 +14,16 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.ryhandd.searchscreenshot.core.Box
 import com.ryhandd.searchscreenshot.core.Line
 import com.ryhandd.searchscreenshot.core.Page
+import com.ryhandd.searchscreenshot.core.Reading
 import com.ryhandd.searchscreenshot.core.Snap
 import com.ryhandd.searchscreenshot.core.Word
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import kotlin.math.roundToInt
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Reads text from images with the model that ships inside the app, so no connection is ever needed. */
 class Ocr(private val context: Context) {
@@ -75,7 +80,13 @@ class Ocr(private val context: Context) {
         }
     }
 
-    private suspend fun recognise(bitmap: Bitmap): List<Line> {
+    private suspend fun recognise(bitmap: Bitmap): List<Line> =
+        detect(bitmap).map { snapped(if (it.sure) it.line else settled(it.line, bitmap), bitmap) }
+
+    private class Found(val line: Line, val sure: Boolean)
+
+    private suspend fun detect(bitmap: Bitmap): List<Found> {
+        currentCoroutineContext().ensureActive()
         // Cannot be cancelled half way: the bitmap must not be recycled while it is still being read.
         val result = suspendCoroutine<Text> { waiting ->
             client.process(InputImage.fromBitmap(bitmap, 0))
@@ -84,12 +95,45 @@ class Ocr(private val context: Context) {
         }
         return result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.elements
-                .mapNotNull { e -> e.boundingBox?.let { b -> Word(e.text, Box(b.left, b.top, b.right, b.bottom)) } }
+                .mapNotNull { e -> e.boundingBox?.let { b -> Word(Reading.capitals(e.text), Box(b.left, b.top, b.right, b.bottom)) } }
                 .filter { it.text.isNotBlank() }
                 .takeIf { it.isNotEmpty() }
-                ?.let { snapped(Line(it), bitmap) }
+                ?.let { words -> Found(Line(words), line.elements.all { e -> e.symbols.all { it.confidence >= SURE } }) }
         }
     }
+
+    /**
+     * Now and then an "m" comes out as "nm" or a letter gets lost, and then the OCR is less sure of the line.
+     * Such a line is read again by itself and, if that says something else, once more at another size.
+     */
+    private suspend fun settled(first: Line, bitmap: Bitmap): Line {
+        val second = readAgain(first.box, bitmap, 1f) ?: return first
+        if (second.text == first.text) return first
+        return Reading.best(listOfNotNull(first, second, readAgain(first.box, bitmap, 1.5f)))
+    }
+
+    private suspend fun readAgain(box: Box, bitmap: Bitmap, scale: Float): Line? {
+        val left = (box.left - box.height).coerceAtLeast(0)
+        val top = (box.top - box.height / 2).coerceAtLeast(0)
+        val width = minOf(box.right + box.height, bitmap.width) - left
+        val height = minOf(box.bottom + box.height / 2, bitmap.height) - top
+        if (minOf(width, height) < SMALLEST) return null
+        val cut = Bitmap.createBitmap(bitmap, left, top, width, height, Matrix().apply { setScale(scale, scale) }, true)
+        val found = try {
+            detect(cut)
+        } finally {
+            if (cut !== bitmap) cut.recycle()
+        }
+        return found.sortedBy { it.line.box.left }.flatMap { it.line.words }
+            .map { it.copy(box = it.box.scaled(1 / scale).offset(left, top)) }
+            // The edge of the cutting shows parts of the neighbours too.
+            .filter { it.box.centerX in box.left..box.right && it.box.centerY in box.top..box.bottom }
+            .takeIf { it.isNotEmpty() }
+            ?.let(::Line)
+    }
+
+    private fun Box.scaled(by: Float) =
+        Box((left * by).roundToInt(), (top * by).roundToInt(), (right * by).roundToInt(), (bottom * by).roundToInt())
 
     /** Puts the word boxes exactly around the letters. */
     private fun snapped(line: Line, bitmap: Bitmap): Line {
@@ -110,5 +154,11 @@ class Ocr(private val context: Context) {
         const val WHOLE_LIMIT = 4096
         const val TILE = 2400
         const val OVERLAP = 240
+
+        /** Measured on 2,400 words: every misread line has a letter below this. Many correct ones do too, which only costs time. */
+        const val SURE = 0.72f
+
+        /** ML Kit refuses anything smaller. */
+        const val SMALLEST = 32
     }
 }

@@ -270,6 +270,38 @@ class SnapTest {
     }
 }
 
+class ReadingTest {
+    private fun line(text: String, left: Int = 0) =
+        Line(text.split(" ").mapIndexed { i, w -> Word(w, Box(left + i * 100, 0, left + i * 100 + 80, 40)) })
+
+    private fun best(vararg texts: String) = Reading.best(texts.map { line(it) }).text
+
+    @Test fun smallLAmongCapitalsIsAnI() {
+        for ((read, meant) in listOf("WIFl" to "WIFI", "BRl" to "BRI", "BNl," to "BNI,", "lNDOMARET" to "INDOMARET", "MANDlRl" to "MANDIRI"))
+            assertEquals(meant, Reading.capitals(read))
+        for (right in listOf("HCl", "Ali", "Al", "mobil", "lari", "l", "Rp1.250.000", "Bl8", "4l", "toko.example.com", "WIFI"))
+            assertEquals(right, Reading.capitals(right))
+    }
+
+    @Test fun theReadingThatTheOthersAgreeWithWins() {
+        assertEquals("Penerima", best("Penerimna", "Penerima", "Penerima"))
+        assertEquals("toko.example.com/sepatu", best("toko.example.com/sepatu", "toko.exanmple.com/sepatu", "toko.example.com/sepatu"))
+        assertEquals("spaces count as well", "cek bit.ly/3kWmNz9", best("cek bit. ly/3 kWmNz9", "cek bit.ly/3kWmNz9", "cek bit.ly/3kWmNz9"))
+        assertEquals("closest to both", "14.02 WITA", best("14.02 ITA", "14.02 WITA", "14.02 VWITA"))
+    }
+
+    @Test fun theFirstReadingWinsWhenThereIsNoMajority() {
+        assertEquals("Oli", best("Oli", "0li"))
+        assertEquals("aman", best("aman", "amam", "amun"))
+        assertEquals("sama", best("sama"))
+    }
+
+    @Test fun theBoxesBelongToTheReadingThatWon() {
+        val readings = listOf(line("Penerimna", 10), line("Penerima", 20), line("Penerima", 30))
+        assertEquals(Box(20, 0, 100, 40), Reading.best(readings).box)
+    }
+}
+
 class LinksTest {
     private fun one(text: String) = Links.findIn(text)
 
