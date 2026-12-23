@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SearchScreenshot</string>
+    <!-- Launchers cut longer names off. -->
+    <string name="launcher_name" translatable="false">SSS</string>
+
+    <!-- First start -->
+    <string name="welcome_title">Cari kata di dalam screenshot</string>
+    <string name="welcome_title_marked">di dalam screenshot</string>
+    <string name="welcome_body">Teks di semua screenshot dibaca langsung di HP ini. Setelah itu tinggal ketik kata yang dicari.</string>
+    <string name="welcome_offline">Aplikasi ini tidak punya izin internet, jadi gambar dan teksnya tetap di HP.</string>
+    <string name="welcome_button">Izinkan akses foto</string>
+    <string name="welcome_denied">Tanpa akses foto, tidak ada screenshot yang bisa dibaca.</string>
+    <string name="welcome_blocked">Akses foto masih ditolak. Nyalakan lewat pengaturan HP, bagian Izin.</string>
+    <string name="phone_settings">Buka pengaturan HP</string>
+    <string name="example_label_1">Penerima</string>
+    <string name="example_value_1">TOKO LANGKAH</string>
+    <string name="example_label_2">Catatan</string>
+    <string name="example_value_2">sepatu lari putih</string>
+    <string name="example_marked">sepatu</string>
+    <string name="example_label_3">Tanggal</string>
+    <string name="example_value_3">20 Des, 14.02</string>
+
+    <!-- Search -->
+    <string name="search_hint">Cari teks di screenshot</string>
+    <string name="search_clear">Hapus kata pencarian</string>
+    <string name="kind_all">Semua</string>
+    <string name="kind_transaction">Transaksi</string>
+    <string name="kind_receipt">Resi</string>
+    <string name="kind_chat">Chat</string>
+    <string name="kind_link">Link</string>
+    <string name="kind_other">Lainnya</string>
+    <string name="count_all">%1$s screenshot</string>
+    <string name="count_found">%1$s screenshot cocok</string>
+    <string name="more_matches">" (%1$d cocok)"</string>
+    <string name="scan_progress">Membaca teks, %1$s dari %2$s selesai</string>
+    <string name="partial_access">Hanya sebagian foto yang boleh dibaca.</string>
+    <string name="partial_access_button">Ubah</string>
+    <string name="screenshot_about">Screenshot %1$s, %2$s</string>
+    <string name="empty_title">Belum ada screenshot</string>
+    <string name="empty_body">Screenshot baru otomatis muncul di sini dan langsung bisa dicari.</string>
+    <string name="nothing_title">Tidak ketemu</string>
+    <string name="nothing_body">Tidak ada screenshot yang berisi “%1$s”. Coba kata yang lebih pendek.</string>
+    <string name="nothing_body_filtered">“%1$s” tidak ada di jenis atau tanggal yang dipilih.</string>
+    <string name="nothing_filtered">Tidak ada screenshot di jenis atau tanggal yang dipilih.</string>
+    <string name="nothing_still_reading">%1$s screenshot masih dibaca, jadi hasilnya bisa bertambah.</string>
+    <string name="clear_filters">Hapus filter</string>
+
+    <!-- Date filter -->
+    <string name="period_title">Tanggal screenshot</string>
+    <string name="period_all">Semua tanggal</string>
+    <string name="period_today">Hari ini</string>
+    <string name="period_week">7 hari terakhir</string>
+    <string name="period_month">30 hari terakhir</string>
+    <string name="period_year">Tahun ini</string>
+    <string name="period_custom">Pilih tanggal</string>
+    <string name="show">Tampilkan</string>
+    <string name="cancel">Batal</string>
+
+    <!-- One screenshot -->
+    <string name="back">Kembali</string>
+    <string name="screenshot">Screenshot</string>
+    <string name="screenshot_gone">Screenshot ini sudah tidak ada di HP.</string>
+    <string name="copy_all">Salin teks</string>
+    <string name="copy_picked">Salin pilihan</string>
+    <string name="open_link">Buka link</string>
+    <string name="share">Bagikan</string>
+    <string name="delete">Hapus</string>
+    <string name="not_read_yet">Teksnya belum selesai dibaca.</string>
+    <string name="no_text">Tidak ada teks di gambar ini.</string>
+    <string name="tap_to_pick">Ketuk baris teks untuk menyalin sebagian saja.</string>
+    <string name="lines_picked">%1$d baris dipilih</string>
+    <string name="matches">%1$d cocok:</string>
+    <string name="previous_match">Kecocokan sebelumnya</string>
+    <string name="next_match">Kecocokan berikutnya</string>
+    <string name="links_title">Link di screenshot ini</string>
+    <string name="copied">Teks disalin</string>
+    <string name="trashed">Dipindah ke sampah</string>
+    <string name="undo">Urungkan</string>
+    <string name="no_app_for_link">Tidak ada aplikasi yang bisa membuka link ini</string>
+
+    <!-- Lock -->
+    <string name="lock_prompt_open">Buka SearchScreenshot</string>
+    <string name="lock_prompt_on">Nyalakan kunci aplikasi</string>
+    <string name="lock_prompt_off">Matikan kunci aplikasi</string>
+    <string name="locked_title">Aplikasi terkunci</string>
+    <string name="locked_body">Pakai sidik jari, wajah, atau PIN HP untuk membukanya.</string>
+    <string name="unlock">Buka kunci</string>
+
+    <!-- Settings -->
+    <string name="settings">Pengaturan</string>
+    <string name="settings_lock">Kunci aplikasi</string>
+    <string name="settings_lock_body">Minta sidik jari, wajah, atau PIN HP tiap kali aplikasi dibuka.</string>
+    <string name="settings_lock_missing">Pasang kunci layar di HP dulu. Ketuk untuk membuka pengaturannya.</string>
+    <string name="settings_access">Akses foto</string>
+    <string name="settings_access_full">Semua foto. Yang dibaca hanya screenshot.</string>
+    <string name="settings_access_partial">Hanya foto yang dipilih. Ketuk untuk mengubah.</string>
+    <string name="settings_index">Screenshot yang sudah dibaca</string>
+    <string name="settings_index_body">%1$s dari %2$s</string>
+    <string name="settings_offline">Tanpa internet</string>
+    <string name="settings_offline_body">Aplikasi ini tidak punya izin internet. Gambar dan teksnya tidak dikirim ke mana pun.</string>
+    <string name="settings_version">Versi %1$s</string>
+    <string name="settings_source">Lihat kode sumber di GitHub</string>
+</resources>

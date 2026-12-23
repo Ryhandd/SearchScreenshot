@@ -1,0 +1,119 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="112" alt="Logo SearchScreenshot">
+
+# SearchScreenshot
+
+**Cari kata di dalam screenshot, langsung di HP, tanpa internet**
+
+Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu kata yang kamu ingat. Kata itu langsung distabilo kuning di gambarnya.
+
+[![Release](https://img.shields.io/github/v/release/Ryhandd/SearchScreenshot?style=for-the-badge&color=ffe04a&labelColor=14181f)](https://github.com/Ryhandd/SearchScreenshot/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Ryhandd/SearchScreenshot/total?style=for-the-badge&color=f7f9fb&labelColor=14181f)](https://github.com/Ryhandd/SearchScreenshot/releases)
+[![Uji](https://img.shields.io/github/actions/workflow/status/Ryhandd/SearchScreenshot/uji.yml?branch=main&style=for-the-badge&labelColor=14181f&label=uji)](https://github.com/Ryhandd/SearchScreenshot/actions/workflows/uji.yml)
+![Android](https://img.shields.io/badge/Android-11%2B-3ddc84?style=for-the-badge&logo=android&logoColor=white&labelColor=14181f)
+![License](https://img.shields.io/badge/license-MIT-a3adb8?style=for-the-badge&labelColor=14181f)
+
+[**Download versi terbaru**](https://github.com/Ryhandd/SearchScreenshot/releases/latest) · [Changelog](CHANGELOG.md) · [Laporkan masalah](https://github.com/Ryhandd/SearchScreenshot/issues)
+
+<br>
+
+<img src="docs/pratinjau.png" width="100%" alt="Empat layar SearchScreenshot: galeri, hasil pencarian dengan sorotan kuning, layar detail, dan mode gelap">
+
+<sub>Tangkapan layar asli dari aplikasinya. Isi screenshot di dalamnya contoh, bukan data orang.</sub>
+
+</div>
+
+---
+
+## Daftar isi
+
+- [Fitur](#fitur)
+- [Instalasi](#instalasi)
+- [Cara pakai](#cara-pakai)
+- [Privasi dan izin](#privasi-dan-izin)
+- [Hal yang perlu diketahui](#hal-yang-perlu-diketahui)
+- [Cara kerja](#cara-kerja)
+- [Build sendiri dan membuat rilis](#build-sendiri-dan-membuat-rilis)
+- [Lisensi](#lisensi)
+
+## Fitur
+
+| | Fitur | Keterangan |
+|---|---|---|
+| 🔎 | **Cari isi screenshot** | Hasil muncul sambil mengetik. Bisa beberapa kata sekaligus dengan urutan bebas, dan `350000` juga menemukan `Rp350.000`. |
+| 🖍️ | **Sorotan di gambar** | Kata yang cocok distabilo tepat di tempatnya. Kalau ada banyak, tinggal lompat dari satu ke berikutnya. |
+| 🗂️ | **Filter jenis** | Transaksi, resi, chat, dan link. Jenisnya ditentukan otomatis dari isi teksnya. |
+| 📅 | **Filter tanggal** | Hari ini, 7 hari, 30 hari, tahun ini, atau rentang tanggal sendiri. |
+| 📋 | **Salin teks** | Semua teks sekaligus, atau baris yang diketuk saja. |
+| 🔗 | **Buka link** | Link di dalam gambar bisa langsung dibuka. Kalau ada beberapa, tinggal pilih. |
+| 📤 | **Bagikan** | Kirim gambar aslinya ke aplikasi lain. |
+| 🗑️ | **Hapus ke sampah** | Masuk ke sampah Android dan bisa langsung diurungkan. |
+| 🔒 | **Kunci aplikasi** | Sidik jari, wajah, atau PIN HP. Mati sampai kamu menyalakannya. |
+| ⚡ | **Scan otomatis** | Screenshot baru dibaca sendiri walau aplikasinya ditutup. Tidak ada notifikasi yang menempel. |
+| ✈️ | **Tanpa internet** | APK-nya tidak punya izin internet, jadi isi screenshot tidak bisa dikirim ke mana pun. |
+
+## Instalasi
+
+1. Buka [halaman rilis](https://github.com/Ryhandd/SearchScreenshot/releases/latest) lalu unduh file `.apk`.
+2. Buka filenya. Kalau Android bertanya, izinkan pemasangan dari sumber ini.
+3. Buka **SSS** (singkatan SearchScreenshot, nama di layar beranda) lalu ketuk **Izinkan akses foto** dan pilih **Izinkan semua**.
+
+Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas versi lama.
+
+## Cara pakai
+
+- **Mencari:** ketik di kotak atas. Semua kata yang diketik harus ada di screenshot itu.
+- **Mempersempit:** pilih jenis di bawah kotak pencarian, atau ketuk tanggal di sebelah kanan.
+- **Menyalin sebagian:** buka screenshotnya, ketuk baris yang mau diambil, lalu **Salin pilihan**.
+- **Memperbesar:** cubit gambarnya atau ketuk dua kali.
+- **Mengunci:** Pengaturan → **Kunci aplikasi**. HP harus sudah punya kunci layar.
+
+## Privasi dan izin
+
+| Izin | Untuk apa |
+|---|---|
+| Foto (`READ_MEDIA_IMAGES`, atau `READ_EXTERNAL_STORAGE` di Android 11 dan 12) | Membaca screenshot. Foto lain tidak dibuka. |
+| Hanya foto pilihan (`READ_MEDIA_VISUAL_USER_SELECTED`) | Supaya tetap jalan kalau kamu cuma memberi akses ke sebagian foto. |
+| Biometrik (`USE_BIOMETRIC`) | Kunci aplikasi. |
+| Jalan saat HP dinyalakan (`RECEIVE_BOOT_COMPLETED`) | Supaya scan otomatis tetap jalan setelah HP dinyalakan ulang. |
+
+**Tidak ada izin internet.** Library ML Kit sebenarnya meminta izin itu untuk mengirim statistik, dan di sini izinnya dicabut. Tiap build diperiksa otomatis: kalau izin itu muncul lagi, build-nya gagal. Database teksnya ada di penyimpanan pribadi aplikasi dan tidak ikut dicadangkan ke cloud.
+
+## Hal yang perlu diketahui
+
+- Yang dibaca baru **huruf Latin** (Indonesia, Inggris, dan sejenisnya).
+- Yang dihitung screenshot adalah gambar di folder yang namanya memuat *Screenshot*, *Screencapture*, atau *Tangkapan layar*, dan gambar yang nama filenya diawali *Screenshot*.
+- Jenis ditentukan dengan aturan sederhana, jadi sesekali bisa meleset. Pencariannya sendiri tidak bergantung pada jenis.
+- Membaca semua screenshot lama butuh waktu di awal. Sambil menunggu, yang sudah terbaca bisa langsung dicari.
+- HP yang agresif menghemat baterai bisa menunda scan otomatis. Screenshot yang tertunda dibaca begitu aplikasinya dibuka.
+
+## Cara kerja
+
+1. Android membangunkan aplikasi sebentar tiap ada gambar baru. Di sela itu tidak ada proses yang jalan.
+2. Teksnya dibaca di HP dengan [ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), yang modelnya sudah ada di dalam APK. Screenshot panjang dibaca per potongan.
+3. Teks dan letak tiap kata disimpan di SQLite. Letak itulah yang dipakai untuk menggambar sorotan.
+
+| Folder | Isi |
+|---|---|
+| `app/…/core` | Pencarian, pengenalan jenis, link, dan tanggal. Kotlin murni dan dites terpisah. |
+| `app/…/data`, `scan`, `security` | Database, daftar screenshot, OCR, scan otomatis, dan kunci. |
+| `app/…/ui` | Tampilan, dibuat dengan Jetpack Compose. |
+| `e2e` | Tes tiap fitur lewat APK rilis di Android virtual, dengan screenshot contoh. |
+
+## Build sendiri dan membuat rilis
+
+Perlu JDK 17 dan Android SDK 36.
+
+```bash
+./gradlew :app:testDebugUnitTest     # tes unit
+./gradlew :app:assembleRelease       # APK di app/build/outputs/apk/release
+```
+
+Tanpa keystore, APK ditandatangani kunci debug. Untuk kunci sendiri, isi `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). File itu tidak ikut ke Git.
+
+Tiap push diuji di Android 11, 14, dan 17 oleh [`uji.yml`](.github/workflows/uji.yml). Untuk rilis, tambahkan bagian versinya di `CHANGELOG.md` lalu push tag `v1.2.3`. [`rilis.yml`](.github/workflows/rilis.yml) mengulang semua tes itu dan hanya menerbitkan APK kalau semuanya lolos.
+
+## Lisensi
+
+Kode: [MIT](LICENSE). Huruf [Schibsted Grotesk](https://github.com/google/fonts/tree/main/ofl/schibstedgrotesk): [SIL Open Font License](licenses/SchibstedGrotesk-OFL.txt). ML Kit mengikuti [ketentuan dari Google](https://developers.google.com/ml-kit/terms).

@@ -1,0 +1,137 @@
+package com.ryhandd.searchscreenshot.e2e
+
+import android.graphics.Rect
+import android.os.SystemClock
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiObject2
+import kotlin.math.roundToInt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+
+/** The app under test. Tests only see what is on its screen; the names are the test tags in its code. */
+object Sss {
+
+    const val ID = "com.ryhandd.searchscreenshot"
+    private const val DATA = "/data/data/$ID"
+
+    private val device get() = Phone.device
+    private val everything = "${Sample.entries.size} screenshot"
+
+    // ---- starting and stopping ----
+
+    fun start() {
+        Phone.sh("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $ID/.ui.MainActivity")
+    }
+
+    fun isRunning() = Phone.sh("pidof $ID").isNotEmpty()
+
+    /** Ends the process the way Android does when it needs memory. Jobs and saved screens stay. */
+    fun loseProcess() {
+        device.pressHome()
+        SystemClock.sleep(1000)
+        Phone.sh("am kill $ID; sleep 1; pid=$(pidof $ID) && kill -9 \$pid")
+        eventually { assertFalse("the app is still running", isRunning()) }
+    }
+
+    /** Like a fresh install: no data and no permission. */
+    fun forgetEverything() {
+        cleanPhone()
+        Phone.sh("pm clear $ID; pm revoke $ID ${Phone.photoPermission}")
+    }
+
+    /** Where most tests begin: just started, all samples read, no lock, no filter. */
+    fun ready() {
+        cleanPhone()
+        Sample.install()
+        Phone.sh("am force-stop $ID; rm -f $DATA/shared_prefs/lock.xml; pm grant $ID ${Phone.photoPermission}")
+        start()
+        waitUntilRead()
+    }
+
+    private fun cleanPhone() {
+        Phone.sh(
+            """
+            locksettings clear --old ${Phone.PIN}
+            input keyevent WAKEUP
+            wm dismiss-keyguard
+            cmd uimode night no
+            settings put system font_scale 1.0
+            settings put system accelerometer_rotation 0
+            settings put system user_rotation 0
+            cmd role add-role-holder android.app.role.BROWSER ${Phone.context.packageName}
+            """.trimIndent(),
+        )
+    }
+
+    /** All samples are listed and the progress bar is gone, twice in a row. */
+    fun waitUntilRead() {
+        fun check() {
+            assertEquals(everything, words("summary"))
+            assertFalse("still reading", has("progress"))
+        }
+        eventually(300) {
+            check()
+            SystemClock.sleep(900)
+            check()
+        }
+    }
+
+    /** True once [word] is in the app's database, looked up without opening the app. */
+    fun hasRead(word: String): Boolean {
+        val hits = Phone.sh("cat $DATA/databases/shots.db $DATA/databases/shots.db-wal | grep -a -c '$word'").lines().last()
+        return (hits.toIntOrNull() ?: 0) > 0
+    }
+
+    // ---- screen ----
+
+    fun has(tag: String) = device.hasObject(By.res(tag))
+
+    fun find(tag: String): UiObject2 = device.findObject(By.res(tag)) ?: throw AssertionError("\"$tag\" is not on the screen")
+
+    fun all(tag: String): List<UiObject2> = device.findObjects(By.res(tag))
+
+    fun tap(tag: String) = eventually { find(tag).click() }
+
+    fun tapText(text: String) = eventually {
+        (device.findObject(By.text(text)) ?: throw AssertionError("\"$text\" is not on the screen")).click()
+    }
+
+    /** All text of an element and what is inside it. */
+    fun words(tag: String) = find(tag).words()
+
+    fun type(text: String) = eventually { find("search").text = text }
+
+    fun summary(expected: String, seconds: Int = 15) = eventually(seconds) { assertEquals(expected, words("summary")) }
+
+    /** Searches for a word that only [sample] contains and opens it. */
+    fun open(sample: Sample) {
+        type(sample.unique)
+        summary("1 screenshot cocok")
+        tap("strip")
+        eventually(15) {
+            find("picture")
+            assertTrue(words("status"), words("status").startsWith("1 cocok"))
+        }
+    }
+
+    /** Where a spot of the opened screenshot is on the screen, as long as nobody zoomed or moved it. */
+    fun onScreen(spot: Rect, width: Int = 1080, height: Int = 2400): Rect {
+        val view = find("picture").visibleBounds
+        val scale = minOf(view.width().toFloat() / width, view.height().toFloat() / height)
+        val left = view.left + (view.width() - width * scale) / 2
+        val top = view.top + (view.height() - height * scale) / 2
+        return Rect(
+            (left + spot.left * scale).roundToInt(), (top + spot.top * scale).roundToInt(),
+            (left + spot.right * scale).roundToInt(), (top + spot.bottom * scale).roundToInt(),
+        )
+    }
+}
+
+fun UiObject2.words(): String =
+    (listOf(text) + children.map { it.words() })
+        .filterNot { it.isNullOrBlank() }
+        .joinToString(" ")
+        .replace('\u00A0', ' ')
+        .replace(Regex(" +"), " ")
+        .trim()

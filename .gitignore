@@ -1,0 +1,18 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+hs_err_pid*.log
+replay_pid*.log
+
+# Never commit signing material
+*.jks
+*.keystore
+keystore.properties
+
+# Design previews made before the first version
+/desain/
