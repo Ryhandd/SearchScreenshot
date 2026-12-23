@@ -98,13 +98,17 @@ class Ocr(private val context: Context) {
                 .mapNotNull { e -> e.boundingBox?.let { b -> Word(Reading.capitals(e.text), Box(b.left, b.top, b.right, b.bottom)) } }
                 .filter { it.text.isNotBlank() }
                 .takeIf { it.isNotEmpty() }
-                ?.let { words -> Found(Line(words), line.elements.all { e -> e.symbols.all { it.confidence >= SURE } }) }
+                ?.let { words ->
+                    val read = Line(words)
+                    Found(read, !Reading.hasToBeExact(read.text) && line.elements.all { e -> e.symbols.all { it.confidence >= SURE } })
+                }
         }
     }
 
     /**
      * Now and then an "m" comes out as "nm" or a letter gets lost, and then the OCR is less sure of the line.
      * Such a line is read again by itself and, if that says something else, once more at another size.
+     * Addresses and long numbers are always checked like this.
      */
     private suspend fun settled(first: Line, bitmap: Bitmap): Line {
         val second = readAgain(first.box, bitmap, 1f) ?: return first
@@ -117,23 +121,24 @@ class Ocr(private val context: Context) {
         val top = (box.top - box.height / 2).coerceAtLeast(0)
         val width = minOf(box.right + box.height, bitmap.width) - left
         val height = minOf(box.bottom + box.height / 2, bitmap.height) - top
-        if (minOf(width, height) < SMALLEST) return null
-        val cut = Bitmap.createBitmap(bitmap, left, top, width, height, Matrix().apply { setScale(scale, scale) }, true)
+        if (minOf(width * NARROWER, height.toFloat()) < SMALLEST) return null
+        val narrower = Matrix().apply { setScale(scale * NARROWER, scale) }
+        val cut = Bitmap.createBitmap(bitmap, left, top, width, height, narrower, true)
         val found = try {
             detect(cut)
         } finally {
             if (cut !== bitmap) cut.recycle()
         }
         return found.sortedBy { it.line.box.left }.flatMap { it.line.words }
-            .map { it.copy(box = it.box.scaled(1 / scale).offset(left, top)) }
+            .map { it.copy(box = it.box.scaled(1 / (scale * NARROWER), 1 / scale).offset(left, top)) }
             // The edge of the cutting shows parts of the neighbours too.
             .filter { it.box.centerX in box.left..box.right && it.box.centerY in box.top..box.bottom }
             .takeIf { it.isNotEmpty() }
             ?.let(::Line)
     }
 
-    private fun Box.scaled(by: Float) =
-        Box((left * by).roundToInt(), (top * by).roundToInt(), (right * by).roundToInt(), (bottom * by).roundToInt())
+    private fun Box.scaled(x: Float, y: Float) =
+        Box((left * x).roundToInt(), (top * y).roundToInt(), (right * x).roundToInt(), (bottom * y).roundToInt())
 
     /** Puts the word boxes exactly around the letters. */
     private fun snapped(line: Line, bitmap: Bitmap): Line {
@@ -157,6 +162,9 @@ class Ocr(private val context: Context) {
 
         /** Measured on 2,400 words: every misread line has a letter below this. Many correct ones do too, which only costs time. */
         const val SURE = 0.72f
+
+        /** The gap after a "1" is easily taken for a space: "wa.me/6281 23456789". Not when the line is a bit narrower. */
+        const val NARROWER = 0.85f
 
         /** ML Kit refuses anything smaller. */
         const val SMALLEST = 32

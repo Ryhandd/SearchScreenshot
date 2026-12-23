@@ -119,7 +119,7 @@ class EngineTest {
         assertTrue("$last", abs(last.bottom - (100 + (count - 1) * 82)) < 30)
     }
 
-    /** Read only once, some of these came out as "examnple.com", "VWITA", "3kVWmNz9" or "bit. ly/3 kWmNz9". */
+    /** Read only once, some of these came out as "examnple.com", "VWITA", "3kVWmNz9" or "wa.me/6281 23456789". */
     @Test fun readsLinksAndCodesToTheLetter() = runBlocking {
         val light = listOf(
             30f to "Jumat bit.ly/3kWmNz9 mentega rekening basis lari roti daging ongkos",
@@ -127,6 +127,8 @@ class EngineTest {
             38f to "Bit.ly/3kWmNz9 lengkap mungkin No. 14 WIFI tolong",
             42f to "Sabtu daftar.example.com/seminar-ui teh teh",
             44f to "Transfer BRI ke BNI 0812-3456-7890",
+            34f to "https://www.example.co.id/promo/minuman",
+            24f to "Hubungi wa.me/6281234567890 atau admin@example.com",
         )
         val dark = listOf(
             30f to "Https://toko.example.com/sepatu-lari kurir alamat ibu peserta aman",
@@ -134,10 +136,12 @@ class EngineTest {
             34f to "Akun pendaftaran 08.45 WITA aman mnemonic LX4471920385",
             46f to "Bit.ly/3kWmNz9 memakai minyak tomat",
             46f to "https://wa.me/628123456789",
+            36f to "Https://wa.me/628123456789 lari tahun habis",
+            24f to "No. rekening 1190 0112 3451 atau 119001123451",
         )
         for ((lines, drawing) in listOf(
-            light to Drawing(1080, 700, Color.WHITE, Color.rgb(29, 33, 38)),
-            dark to Drawing(1080, 700, Color.rgb(17, 27, 33), Color.rgb(233, 237, 239)),
+            light to Drawing(1080, 900, Color.WHITE, Color.rgb(29, 33, 38)),
+            dark to Drawing(1080, 900, Color.rgb(17, 27, 33), Color.rgb(233, 237, 239)),
         )) {
             lines.forEachIndexed { i, (size, text) -> drawing.text(text, 60f, 120f + i * 110, size) }
             assertEquals(lines.joinToString("\n") { it.second }, ocr.read(drawing.save("huruf.png")).text)

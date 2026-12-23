@@ -283,6 +283,11 @@ class ReadingTest {
             assertEquals(right, Reading.capitals(right))
     }
 
+    @Test fun addressesAndLongNumbersHaveToBeExact() {
+        for (t in listOf("https://wa.me/6281 23456789", "toko.example.com", "admin @example.com", "No. rek 1234567890", "0812-3456-7890")) assertTrue(t, Reading.hasToBeExact(t))
+        for (t in listOf("Transfer berhasil", "14.02 WITA", "Rp350.000", "No. 14", "Kak, sepatu", "1. Promo berlaku")) assertFalse(t, Reading.hasToBeExact(t))
+    }
+
     @Test fun theReadingThatTheOthersAgreeWithWins() {
         assertEquals("Penerima", best("Penerimna", "Penerima", "Penerima"))
         assertEquals("toko.example.com/sepatu", best("toko.example.com/sepatu", "toko.exanmple.com/sepatu", "toko.example.com/sepatu"))

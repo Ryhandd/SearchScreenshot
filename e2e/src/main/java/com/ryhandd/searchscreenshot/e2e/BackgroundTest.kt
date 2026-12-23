@@ -35,7 +35,7 @@ class BackgroundTest {
         Phone.sh("am start -W -n ${Phone.context.packageName}/.PageActivity --es text 'Kode booking $code'")
         SystemClock.sleep(1500)
         assertFalse(Sss.hasRead(code.lowercase()))
-        assertFalse("the app has to be closed for this test", Sss.isRunning())
+        assertFalse("nobody may have opened the app for this test", Sss.isOpen())
         Phone.sh("input keyevent SYSRQ")
         eventually(120) { assertTrue("the new screenshot was not read in the background", Sss.hasRead(code.lowercase())) }
 
@@ -43,6 +43,11 @@ class BackgroundTest {
         Sss.start()
         Sss.type(code)
         Sss.summary("1 screenshot cocok")
+        // The picture comes a moment after the text.
+        eventually(20) {
+            val marker = Phone.picture().yellow(Sss.find("strip").visibleBounds)
+            assertTrue("the word is not marked in the new screenshot", marker.count > 150)
+        }
         Phone.keep("latar-belakang")
     }
 
@@ -54,12 +59,8 @@ class BackgroundTest {
             val jobs = Phone.sh("dumpsys jobscheduler ${Sss.ID}")
             assertTrue("nothing is waiting for new screenshots", "${Sss.ID}/.scan.ScanJob" in jobs)
         }
-        // Android goes through all photos after a start, and rightly wakes the app for that. Wait until it stays closed.
-        eventually(120) {
-            if (Sss.isRunning()) Phone.sh("am kill ${Sss.ID}; sleep 1; kill -9 $(pidof ${Sss.ID})")
-            SystemClock.sleep(10_000)
-            assertFalse("the app does not come to rest", Sss.isRunning())
-        }
+        // Nothing of the app has to be alive. Android may wake it again at any time, because it goes through all photos after a start.
+        Phone.sh("am kill ${Sss.ID}; sleep 1; pid=$(pidof ${Sss.ID}) && kill -9 \$pid")
         takeScreenshotAndWait()
     }
 

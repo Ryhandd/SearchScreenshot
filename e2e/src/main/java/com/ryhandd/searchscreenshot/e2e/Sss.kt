@@ -26,6 +26,9 @@ object Sss {
 
     fun isRunning() = Phone.sh("pidof $ID").isNotEmpty()
 
+    /** On the screen or put aside, as opposed to a process that only reads new screenshots. */
+    fun isOpen() = "mStopped=" in Phone.sh("dumpsys activity $ID/.ui.MainActivity")
+
     /** Goes to the home screen and stays there until Android has really put the app away, which takes a moment. */
     fun leave() {
         device.pressHome()

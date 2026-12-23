@@ -31,6 +31,19 @@ class LooksTest {
         walk("huruf-besar")
     }
 
+    /** 720 by 1612 pixels, like many affordable phones. */
+    @Test fun smallScreen() {
+        Sss.ready()
+        try {
+            Phone.sh("wm size 720x1612; wm density 320")
+            SystemClock.sleep(3000)
+            walk("layar-kecil")
+        } finally {
+            Phone.sh("wm size reset; wm density reset")
+            SystemClock.sleep(2000)
+        }
+    }
+
     /** Turning the phone keeps the search, and the wide screen is put to use. */
     @Test fun landscape() {
         Sss.ready()

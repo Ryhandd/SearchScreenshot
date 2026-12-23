@@ -6,6 +6,11 @@ object Reading {
     /** Next to a digit it may just as well be a "1", and in HCl it really is a small letter. */
     private val LOOKS_LIKE_I = Regex("(?<![C\\d])l(?!\\d)")
 
+    private val EXACT = Regex("[/@]|\\d{4}|\\p{L}\\.\\p{L}{2}")
+
+    /** Addresses and long numbers are of no use with a single mistake in them. */
+    fun hasToBeExact(text: String) = EXACT.containsMatchIn(text)
+
     /** A capital "I" and a small "l" look the same in most fonts. Among capitals it is an "I": "BRl" says BRI. */
     fun capitals(word: String): String {
         val others = word.filter { it.isLetter() && it != 'l' }
