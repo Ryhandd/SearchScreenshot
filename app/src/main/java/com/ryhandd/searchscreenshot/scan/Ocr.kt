@@ -95,7 +95,7 @@ class Ocr(private val context: Context) {
         }
         return result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.elements
-                .mapNotNull { e -> e.boundingBox?.let { b -> Word(Reading.capitals(e.text), Box(b.left, b.top, b.right, b.bottom)) } }
+                .mapNotNull { e -> e.boundingBox?.let { b -> Word(Reading.corrected(e.text), Box(b.left, b.top, b.right, b.bottom)) } }
                 .filter { it.text.isNotBlank() }
                 .takeIf { it.isNotEmpty() }
                 ?.let { words ->
@@ -111,12 +111,13 @@ class Ocr(private val context: Context) {
      * Addresses and long numbers are always checked like this.
      */
     private suspend fun settled(first: Line, bitmap: Bitmap): Line {
-        val second = readAgain(first.box, bitmap, 1f) ?: return first
-        if (second.text == first.text) return first
-        return Reading.best(listOfNotNull(first, second, readAgain(first.box, bitmap, 1.5f)))
+        val second = readAgain(first, bitmap, 1f) ?: return first
+        if (Reading.agree(first, second)) return first
+        return Reading.best(listOfNotNull(first, second, readAgain(first, bitmap, 1.5f)))
     }
 
-    private suspend fun readAgain(box: Box, bitmap: Bitmap, scale: Float): Line? {
+    private suspend fun readAgain(first: Line, bitmap: Bitmap, scale: Float): Line? {
+        val box = first.box
         val left = (box.left - box.height).coerceAtLeast(0)
         val top = (box.top - box.height / 2).coerceAtLeast(0)
         val width = minOf(box.right + box.height, bitmap.width) - left
@@ -134,7 +135,7 @@ class Ocr(private val context: Context) {
             // The edge of the cutting shows parts of the neighbours too.
             .filter { it.box.centerX in box.left..box.right && it.box.centerY in box.top..box.bottom }
             .takeIf { it.isNotEmpty() }
-            ?.let(::Line)
+            ?.let { Reading.completed(Line(it), first) }
     }
 
     private fun Box.scaled(x: Float, y: Float) =

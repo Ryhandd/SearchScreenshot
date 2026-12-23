@@ -148,6 +148,17 @@ class EngineTest {
         }
     }
 
+    /** The capital "I" in "Ibu" is taken for a small "l" more often than not, and the "O" in "OTP" for a zero. */
+    @Test fun findsShortWordsThatStartWithACapitalLetter() = runBlocking {
+        val lines = listOf("Transfer ke Ibu Rahma", "Kode OTP 112233", "Iwan dan Ida sudah lunas", "Isi pulsa, Itu saja", "Irma, Ika, Obat batuk")
+        val sizes = listOf(24f, 33f, 44f)
+        val drawing = Drawing(1080, 1500, Color.WHITE, Color.rgb(29, 33, 38))
+        lines.flatMap { line -> sizes.map { line to it } }.forEachIndexed { i, (text, size) -> drawing.text(text, 60f, 100f + i * 92, size) }
+        val page = ocr.read(drawing.save("huruf-depan.png"))
+        for (word in listOf("ibu", "otp", "iwan", "ida", "isi", "itu", "irma", "ika", "obat"))
+            assertEquals("$word in\n${page.text}", sizes.size, Matcher.find(page, Query.parse(word)).size)
+    }
+
     @Test fun imageWithoutTextGivesAnEmptyPage() = runBlocking {
         val page = ocr.read(Drawing(1080, 1200, Color.rgb(159, 198, 230), Color.BLACK).save("polos.png"))
         assertEquals(emptyList<Line>(), page.lines)

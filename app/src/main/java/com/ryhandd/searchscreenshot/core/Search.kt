@@ -90,11 +90,25 @@ object Norm {
         else -> c.uppercaseChar()
     }
 
-    /** What gets stored for searching: folded lines, number-squeezed copies where they differ, and the look of all of them. */
+    private val WRONG_START = Regex("(?<![a-z0-9])(?:l(?=[b-df-hj-np-tv-z])|0(?=[a-z]{2}))")
+
+    /**
+     * The words that were meant where the first letter cannot be right. No word starts with "lb", so "lbu" is a capital "I"
+     * that looks like a small "l", and "0tp" starts with an "O". One char in, one char out.
+     */
+    fun meant(text: String): String = WRONG_START.replace(text) { if (it.value == "l") "i" else "o" }
+
+    /** What gets stored for searching: folded lines, copies of them where numbers or first letters differ, and the look of all of them. */
     fun searchText(page: Page): String {
         val plain = page.lines.map { fold(it.text) }
         val squeezed = plain.map(::squeeze)
-        return (plain + squeezed.filterIndexed { i, s -> s != plain[i] } + squeezed.map { shapes(it) }).joinToString("\n")
+        val meant = squeezed.map(::meant)
+        return buildList {
+            addAll(plain)
+            squeezed.filterIndexedTo(this) { i, s -> s != plain[i] }
+            meant.filterIndexedTo(this) { i, s -> s != squeezed[i] }
+            squeezed.mapTo(this) { shapes(it) }
+        }.joinToString("\n")
     }
 }
 
@@ -139,11 +153,13 @@ object Matcher {
         for (line in page.lines) {
             val plain = Projection.of(line)
             val squeezed = plain.squeezed()
+            val meant = (squeezed ?: plain).meant()
             val exact = LinkedHashSet<Box>()
             val similar = LinkedHashSet<Box>()
             for (spelling in spellings) {
                 plain.boxesOf(spelling, exact)
                 squeezed?.boxesOf(spelling, exact)
+                meant?.boxesOf(spelling, exact)
             }
             val shapes = (squeezed ?: plain).shapes()
             for (spelling in spellings) shapes.boxesOf(spelling, similar)
@@ -172,6 +188,8 @@ object Matcher {
                 IntArray(keep.size) { pos[keep[it]] },
             )
         }
+
+        fun meant(): Projection? = Norm.meant(text).takeIf { it != text }?.let { Projection(line, it, word, pos, end) }
 
         fun shapes(): Projection {
             val first = ArrayList<Int>(text.length)

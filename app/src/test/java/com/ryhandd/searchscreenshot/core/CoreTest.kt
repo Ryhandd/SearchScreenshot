@@ -130,6 +130,15 @@ class SearchTest {
         assertTrue(found(page, "mail"))
     }
 
+    /** A capital "I" is read as a small "l" more often than not in "Ibu". */
+    @Test fun shortWordsAreFoundWithAWrongFirstLetter() {
+        val page = PageBuilder().at(0, 0, "Transfer ke lbu Rahma").at(0, 60, "Kode 0TP 112233").at(0, 120, "(lda) dan lwan-ltu").at(0, 180, "Total Rp1.250.000 lsi").build()
+        for (q in listOf("ibu", "ke ibu", "\"ibu rahma\"", "otp", "ida", "iwan", "itu", "\"1.250.000 isi\"")) assertTrue(q, found(page, q))
+        assertTrue("what was read is still found", found(page, "lbu"))
+        val right = PageBuilder().at(0, 0, "Lari malam 10 GB, lalu lihat 05.30").build()
+        for (q in listOf("iari", "ialu", "ogb", "o5")) assertFalse(q, found(right, q))
+    }
+
     @Test fun differentNumbersStayDifferent() {
         val page = PageBuilder().at(0, 0, "261220140298").build()
         assertTrue(found(page, "261220140298"))
@@ -190,6 +199,12 @@ class MatcherTest {
         assertEquals(listOf(page.lines[0].words[1].box, page.lines[1].box), boxes(page, "penerima"))
     }
 
+    @Test fun aWrongFirstLetterIsMarkedToo() {
+        val page = PageBuilder().at(100, 0, "Kepada lbu Rahma").at(100, 60, "Kode 0TP 112233").build()
+        assertEquals(page.lines[0].words[1].box, boxes(page, "ibu").single())
+        assertEquals(page.lines[1].words[1].box, boxes(page, "otp").single())
+    }
+
     @Test fun aWordIsNeverMarkedTwice() {
         val page = PageBuilder().at(100, 0, "kolomnya kolom").at(100, 60, "modern Rp350.000").build()
         assertEquals(2, boxes(page, "kolom").size)
@@ -199,9 +214,9 @@ class MatcherTest {
     }
 
     @Test fun everyIndexHitCanBeMarked() {
-        val misread = PageBuilder().at(100, 0, "35O.OOO Sepatv").at(100, 60, "Iari alumnl").build()
+        val misread = PageBuilder().at(100, 0, "35O.OOO Sepatv").at(100, 60, "Iari alumnl").at(100, 120, "Rp1.250.000 lbu 0TP").build()
         val pages = with(Samples) { listOf(transfer, parcel, chat, browser, note) } + misread
-        for (page in pages) for (q in listOf("sepatu", "42", "350000", "a", "lx44", "des 2026", "\"lari a\"", "alumni", "alumn", "350.000")) {
+        for (page in pages) for (q in listOf("sepatu", "42", "350000", "a", "lx44", "des 2026", "\"lari a\"", "alumni", "alumn", "350.000", "ibu", "\"1250000 ibu\"", "otp")) {
             val query = Query.parse(q)
             if (query.matches(Norm.searchText(page))) assertTrue(q, Matcher.find(page, query).isNotEmpty())
         }
@@ -278,9 +293,25 @@ class ReadingTest {
 
     @Test fun smallLAmongCapitalsIsAnI() {
         for ((read, meant) in listOf("WIFl" to "WIFI", "BRl" to "BRI", "BNl," to "BNI,", "lNDOMARET" to "INDOMARET", "MANDlRl" to "MANDIRI"))
-            assertEquals(meant, Reading.capitals(read))
+            assertEquals(meant, Reading.corrected(read))
         for (right in listOf("HCl", "Ali", "Al", "mobil", "lari", "l", "Rp1.250.000", "Bl8", "4l", "toko.example.com", "WIFI"))
-            assertEquals(right, Reading.capitals(right))
+            assertEquals(right, Reading.corrected(right))
+    }
+
+    @Test fun aWrongFirstLetterIsCorrected() {
+        for ((read, meant) in listOf(
+            "lbu" to "Ibu", "lbunya," to "Ibunya,", "(ltu" to "(Itu", "lsi:" to "Isi:", "lbu-ibu" to "Ibu-ibu", "lkan" to "Ikan", "lya" to "Iya",
+            "lD" to "ID", "lG:" to "IG:", "lP" to "IP", "0TP" to "OTP", "(0VO)" to "(OVO)", "0NGKlR" to "ONGKIR",
+        )) assertEquals(meant, Reading.corrected(read))
+        for (right in listOf("lho", "lgi", "lg", "lbh", "lmao", "lari", "Lbu", "bulbu", "0GB", "0KM", "0MBPS", "0", "05", "0AB12", "Rp0", "RP0", "bit.ly/lbu", "s.id/lD"))
+            assertEquals(right, Reading.corrected(right))
+    }
+
+    @Test fun aLostSlashComesBack() {
+        assertEquals("https://toko.example.com/a", Reading.corrected("https:/toko.example.com/a"))
+        assertEquals("https://wa.me/62812", Reading.corrected("https:l/wa.me/62812"))
+        for (right in listOf("https://lokasi.example.com", "http://example.com", "https://", "s.id/a")) assertEquals(right, Reading.corrected(right))
+        assertEquals("https://lokasi.example.com", Reading.corrected("https:/lokasi.example.com"))
     }
 
     @Test fun addressesAndLongNumbersHaveToBeExact() {
@@ -291,8 +322,43 @@ class ReadingTest {
     @Test fun theReadingThatTheOthersAgreeWithWins() {
         assertEquals("Penerima", best("Penerimna", "Penerima", "Penerima"))
         assertEquals("toko.example.com/sepatu", best("toko.example.com/sepatu", "toko.exanmple.com/sepatu", "toko.example.com/sepatu"))
-        assertEquals("spaces count as well", "cek bit.ly/3kWmNz9", best("cek bit. ly/3 kWmNz9", "cek bit.ly/3kWmNz9", "cek bit.ly/3kWmNz9"))
         assertEquals("closest to both", "14.02 WITA", best("14.02 ITA", "14.02 WITA", "14.02 VWITA"))
+    }
+
+    @Test fun spacesOnlyMatterInAddressesAndNumbers() {
+        assertEquals("cek bit.ly/3kWmNz9", best("cek bit. ly/3 kWmNz9", "cek bit.ly/3kWmNz9", "cek bit.ly/3kWmNz9"))
+        assertEquals("wa.me/628123456789", best("wa.me/6281 23456789", "wa.me/628123456789", "wa.me/628123456789"))
+        assertEquals("Minyak 1 L", best("Minyak 1 L", "Minyak 1L", "Minyak 1L"))
+        assertTrue(Reading.agree(line("Minyak 1 L"), line("Minyak 1L")))
+        assertFalse(Reading.agree(line("Penerimna"), line("Penerima")))
+        assertFalse(Reading.agree(line("wa.me/6281 23456789"), line("wa.me/628123456789")))
+        assertTrue(Reading.agree(line("wa.me/628123456789"), line("wa.me/628123456789")))
+    }
+
+    @Test fun oneReadingWithoutTheSpaceIsEnoughForAnAddress() {
+        assertEquals("cek s.id/tugas11 ya", best("cek s.id/tugas1 1 ya", "cek s.id/tugas1 1 ya", "cek s. id/tugas11 ya"))
+        assertEquals("cek s.id/tugas11 ya", best("cek s. id/tugas1 1 ya", "cek s.id/tugas11 ya", "cek s. id/tugas1 1 ya"))
+        assertEquals("nama@example.com", best("nama@example. com", "nama@example. com", "nama@example.com"))
+        assertEquals("other letters do not matter", "Kode bit.ly/3kWmNz9", best("Kode bit.ly/3kWm Nz9", "Kode bit.ly/3kWm Nz9", "Kade bit.ly/3kWmNz9"))
+        assertEquals("admin@example.com", best("admin @example.com", "admin @example.com", "admin@example.com"))
+        assertEquals("a name is no address", "kata @budi kapan", best("kata @budi kapan", "kata @budi kapan", "kata @budikapan"))
+        assertEquals("only addresses", "RT 01/RW 11", best("RT 01/RW 11", "RT 01/RW 11", "RT01/RW11"))
+        assertEquals("a sentence is none", "selesai. Ini 1234", best("selesai. Ini 1234", "selesai. Ini 1234", "selesai.Ini 1234"))
+        assertEquals(Box(0, 0, 180, 40), Reading.best(listOf(line("s.id/tugas1 1"), line("s.id/tugas1 1"), line("s.id/tugas11"))).words.single().box)
+    }
+
+    @Test fun aWordAfterAnAddressCallsForAThirdReading() {
+        assertFalse(Reading.agree(line("cek s.id/tugas1 1"), line("cek s.id/tugas1 1")))
+        assertTrue(Reading.agree(line("cek s.id/tugas11"), line("cek s.id/tugas11")))
+        assertTrue(Reading.agree(line("No. rek 1190 0112 3451"), line("No. rek 1190 0112 3451")))
+    }
+
+    @Test fun nothingAtTheEndsGetsLost() {
+        val first = line("1. Promno berlaku W")
+        val again = Line(line("? Promo berlaku").words.drop(1))
+        assertEquals("1. Promo berlaku W", Reading.completed(again, first).text)
+        assertEquals("1. Promno berlaku W", Reading.completed(first, first).text)
+        assertEquals("Promo berlaku", Reading.completed(again, again).text)
     }
 
     @Test fun theFirstReadingWinsWhenThereIsNoMajority() {
