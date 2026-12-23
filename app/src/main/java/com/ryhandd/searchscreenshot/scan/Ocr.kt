@@ -113,7 +113,7 @@ class Ocr(private val context: Context) {
     private suspend fun settled(first: Line, bitmap: Bitmap): Line {
         val second = readAgain(first, bitmap, 1f) ?: return first
         if (Reading.agree(first, second)) return first
-        return Reading.best(listOfNotNull(first, second, readAgain(first, bitmap, 1.5f)))
+        return Reading.best(listOfNotNull(first, second, readAgain(first, bitmap, 2f)))
     }
 
     private suspend fun readAgain(first: Line, bitmap: Bitmap, scale: Float): Line? {
@@ -141,7 +141,7 @@ class Ocr(private val context: Context) {
     private fun Box.scaled(x: Float, y: Float) =
         Box((left * x).roundToInt(), (top * y).roundToInt(), (right * x).roundToInt(), (bottom * y).roundToInt())
 
-    /** Puts the word boxes exactly around the letters. */
+    /** Puts the word boxes exactly around the letters, which also shows the spaces that are none. */
     private fun snapped(line: Line, bitmap: Bitmap): Line {
         val room = (line.box.height * Snap.MARGIN).toInt()
         val left = (line.box.left - room).coerceAtLeast(0)
@@ -151,7 +151,7 @@ class Ocr(private val context: Context) {
         if (width <= 0 || height <= 0) return line
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, left, top, width, height)
-        return Snap.words(line, pixels, left, width)
+        return Reading.closed(Snap.words(line, pixels, left, width))
     }
 
     private fun open(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")

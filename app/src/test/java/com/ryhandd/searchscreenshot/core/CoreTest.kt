@@ -301,10 +301,33 @@ class ReadingTest {
     @Test fun aWrongFirstLetterIsCorrected() {
         for ((read, meant) in listOf(
             "lbu" to "Ibu", "lbunya," to "Ibunya,", "(ltu" to "(Itu", "lsi:" to "Isi:", "lbu-ibu" to "Ibu-ibu", "lkan" to "Ikan", "lya" to "Iya",
-            "lD" to "ID", "lG:" to "IG:", "lP" to "IP", "0TP" to "OTP", "(0VO)" to "(OVO)", "0NGKlR" to "ONGKIR",
+            "lwan" to "Iwan", "lda," to "Ida,", "llham" to "Ilham", "ldentitas" to "Identitas", "ljazahnya" to "Ijazahnya", "lD" to "ID", "lG:" to "IG:", "lP" to "IP", "0TP" to "OTP", "(0VO)" to "(OVO)", "0NGKlR" to "ONGKIR",
         )) assertEquals(meant, Reading.corrected(read))
-        for (right in listOf("lho", "lgi", "lg", "lbh", "lmao", "lari", "Lbu", "bulbu", "0GB", "0KM", "0MBPS", "0", "05", "0AB12", "Rp0", "RP0", "bit.ly/lbu", "s.id/lD"))
+        for (right in listOf("lho", "lgi", "lma", "lg", "lbh", "lmao", "lsusb", "lspci", "lari", "Lbu", "bulbu", "0GB", "0KM", "0MBPS", "0", "05", "0AB12", "Rp0", "RP0", "bit.ly/lbu", "s.id/lD"))
             assertEquals(right, Reading.corrected(right))
+    }
+
+    @Test fun romanNumeralsAreMadeOfCapitals() {
+        for ((read, meant) in listOf("ll" to "II", "Ill" to "III", "|l" to "II", "I|" to "II", "Xll" to "XII", "Vl" to "VI", "VllI," to "VIII,", "(lll)" to "(III)", "lV" to "IV", "XVll" to "XVII"))
+            assertEquals(meant, Reading.corrected(read))
+        for (right in listOf("|", "||", "l", "ill", "I'll", "dll", "Al", "All", "XL", "V", "X", "1ll", "Xi", "II", "XII")) assertEquals(right, Reading.corrected(right))
+    }
+
+    @Test fun amountsAreMadeOfDigits() {
+        for ((read, meant) in listOf("RpO" to "Rp0", "(RpO)" to "(Rp0)", "Rp1OO.000," to "Rp100.000,")) assertEquals(meant, Reading.corrected(read))
+        for (right in listOf("Rp", "Rp350.000", "RpOke", "OPPO", "O")) assertEquals(right, Reading.corrected(right))
+    }
+
+    @Test fun aNarrowBlankAfterAOneIsNoSpace() {
+        fun closed(a: String, b: String, blank: Int) =
+            Reading.closed(Line(listOf(Word("cek", Box(0, 0, 40, 40)), Word(a, Box(60, 0, 200, 40)), Word(b, Box(200 + blank, 0, 400, 40)))))
+        assertEquals("cek youtu.be/aB1cD2eF3gH", closed("youtu.be/aB1", "cD2eF3gH", 11).text)
+        assertEquals(Box(60, 0, 400, 40), closed("youtu.be/aB1", "cD2eF3gH", 11).words.last().box)
+        assertEquals("cek t.me/kelas11a", closed("t.me/kelas1", "1a", 12).text)
+        assertEquals("a real space", "cek youtu.be/aB1 cD2eF3gH", closed("youtu.be/aB1", "cD2eF3gH", 17).text)
+        assertEquals("a word of its own", "cek s.id/tugas1 ya", closed("s.id/tugas1", "ya", 11).text)
+        assertEquals("no address", "cek kelas1 1a", closed("kelas1", "1a", 11).text)
+        assertEquals("only after a 1", "cek s.id/tugas2 3a", closed("s.id/tugas2", "3a", 11).text)
     }
 
     @Test fun aLostSlashComesBack() {

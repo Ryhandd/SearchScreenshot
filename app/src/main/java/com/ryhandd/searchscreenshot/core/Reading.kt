@@ -10,15 +10,36 @@ object Reading {
     private val O_BEFORE_CAPITALS =
         Regex("(?<![\\p{L}\\d])0(?!(?:[KMGT]I?B(?:PS)?|K[MG]|KWH|[CM]M|M[LG]|RB|JT|WI[BT]A?)(?!\\p{L}))(?=\\p{Lu}{2,}(?![\\p{L}\\d]))")
 
-    /** Everyday words that the OCR likes to start with a small "l", and "ID", "IG", "IP" and "IT". */
-    private val I_AT_THE_FRONT =
-        Regex("(?<![\\p{L}\\d])l(?=\\p{Lu}|(?:bu|tu|ni|si|ya|kan|kut)(?:nya|lah|kah|mu|ku|nda|i)?(?![\\p{L}\\d]))")
+    /** How common words and names go on after a capital "I". Without a list "lgi" and "lho" would change as well. */
+    private val AFTER_I = """
+        badah blis brahim bu bunda cha da de dentitas dola dris dul fa fah hsan jazah jin ka kan kat khlas klan klim kon kut
+        lham lmiah lmu lustrasi lyas mam man mbauan migrasi mlek mpor msak na nah ndah ndeks ndira ndo ndomaret ndomie ndonesia
+        ndra nduk ndustri nfaq nfo nformasi ngat ngatkan nggris ngin ni nisial nka nnova novasi nput nsentif nspirasi nstagram
+        nstal nstall nstansi nstitut nstruksi nsya nsyaallah ntan nternal nternasional nternet nvestasi nvoice qbal ra rama ran
+        rfan rma rna rwan sa sak shak si slam smail sna snaini solasi srael stana stilah stimewa stirahat stri su sya syarat
+        ta talia tem tu van vo wan ya yan zin zinkan zul
+    """.trim().replace(Regex("\\s+"), "|")
+
+    /** "lbu" and "lwan" say Ibu and Iwan, and "lD" says ID. */
+    private val I_AT_THE_FRONT = Regex("(?<![\\p{L}\\d])l(?=\\p{Lu}|(?:$AFTER_I)(?:nya|lah|kah|mu|ku|i)?(?![\\p{L}\\d]))")
+
+    /** Kelas Xll, Bab lll. But "||" is part of a program. */
+    private val ROMAN = Regex("[^\\p{L}\\d|]*(?!\\|\\|)(?:[XV]?[Il|]{2,3}|[XV][Il|])[^\\p{L}\\d|]*")
+
+    /** "RpO" says Rp0. */
+    private val AMOUNT = Regex("[^\\p{L}\\d]*Rp[\\dO.,]+[^\\p{L}\\d]*")
 
     private val SCHEME = Regex("(https?):[lI|]?/(?=\\w)", RegexOption.IGNORE_CASE)
 
     private val EXACT = Regex("[/@]|\\d{4}|\\p{L}\\.\\p{L}{2}")
 
     private val MAIL = Regex("[\\w.+-]@[\\w-]+\\.\\w")
+
+    /** Letters and digits as they stand in many links, not a word that could follow one. */
+    private val CODE = Regex("\\d|\\p{Ll}\\p{Lu}")
+
+    /** In line heights. The blank after a "1" is up to 0.3 wide, and a space makes that 0.42 or more. */
+    private const val NO_SPACE = 0.36f
 
     /** Addresses and long numbers are of no use with a single mistake in them. */
     fun hasToBeExact(text: String) = EXACT.containsMatchIn(text)
@@ -27,6 +48,8 @@ object Reading {
     fun corrected(word: String): String {
         val others = word.filter { it.isLetter() && it != 'l' }
         return when {
+            ROMAN.matches(word) -> word.replace('l', 'I').replace('|', 'I')
+            AMOUNT.matches(word) -> word.replace('O', '0')
             others.length >= 2 && others.all(Char::isUpperCase) ->
                 O_BEFORE_CAPITALS.replace(I_AMONG_CAPITALS.replace(word, "I"), "O")
             hasToBeExact(word) -> SCHEME.replace(word, "$1://")
@@ -65,15 +88,24 @@ object Reading {
      * Puts the parts of an address together again: "wa.me/6281 23456789". The OCR often sees a space after a "1" or a "."
      * but next to never misses a real one, so it only counts if it is there in all [readings].
      */
-    private fun joined(line: Line, readings: List<Line>): Line {
+    private fun joined(line: Line, readings: List<Line>) =
+        merged(line) { a, b -> mayBelongTogether(a, b) && readings.any { it.hasTogether(a.text, b.text) } }
+
+    /**
+     * All readings may have cut an address at the same "1": "youtu.be/aB1 cD2eF3gH".
+     * As soon as the boxes of [line] fit the letters, the blank itself tells whether it is a space.
+     */
+    fun closed(line: Line) = merged(line) { a, b ->
+        a.text.last() == '1' && b.box.left - a.box.right < line.box.height * NO_SPACE &&
+            CODE.containsMatchIn(b.text) && mayBelongTogether(a, b)
+    }
+
+    private fun merged(line: Line, together: (Word, Word) -> Boolean): Line {
         val words = ArrayList<Word>()
         for (word in line.words) {
             val before = words.lastOrNull()
-            if (before != null && mayBelongTogether(before, word) && readings.any { it.hasTogether(before.text, word.text) }) {
-                words[words.lastIndex] = Word(before.text + word.text, before.box.union(word.box))
-            } else {
-                words += word
-            }
+            if (before != null && together(before, word)) words[words.lastIndex] = Word(before.text + word.text, before.box.union(word.box))
+            else words += word
         }
         return Line(words)
     }
