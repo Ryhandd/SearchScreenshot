@@ -1,6 +1,7 @@
 package com.ryhandd.searchscreenshot.e2e
 
 import android.graphics.Rect
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.Direction
 import org.junit.Assert.assertEquals
@@ -53,21 +54,26 @@ class SearchTest {
         Sss.summary("${shoes.size} screenshot cocok")
         val seen = LinkedHashSet<String>()
         repeat(8) {
-            val screen = Phone.picture()
-            for (strip in Sss.all("strip")) {
-                val area = strip.visibleBounds
-                val image = (area.width() * 0.31f).toInt()
-                val sample = shoes.find { it.shownTime in strip.words() } ?: continue
-                if (sample.name in seen || area.height() < image * 1.2f) continue // cut off at the edge of the list
-                area.bottom = area.top + image
-                val marker = screen.yellow(area)
-                assertTrue("no marker on ${sample.name}", marker.count > 150)
-                assertTrue("the marker covers all of ${sample.name}", marker.share < 0.25f)
-                seen += sample.name
-            }
+            eventually { seen += markedResults() } // the images come a moment after the text
             if (seen.size < shoes.size) Sss.find("strips").scroll(Direction.DOWN, 0.5f)
         }
         assertEquals(shoes.map { it.name }.toSet(), seen)
+    }
+
+    /** Checks every result that is completely on the screen. */
+    private fun markedResults(): List<String> {
+        val screen = Phone.picture()
+        return Sss.all("strip").mapNotNull { strip ->
+            val area = strip.visibleBounds
+            val image = (area.width() * 0.31f).toInt()
+            val sample = shoes.find { it.shownTime in strip.words() }
+            if (sample == null || area.height() < image * 1.2f) return@mapNotNull null
+            area.bottom = area.top + image
+            val marker = screen.yellow(area)
+            assertTrue("no marker on ${sample.name}", marker.count > 150)
+            assertTrue("the marker covers all of ${sample.name}", marker.share < 0.25f)
+            sample.name
+        }
     }
 
     @Test fun marksTheRightSpotOnTheScreenshot() {
@@ -81,9 +87,11 @@ class SearchTest {
             val word = Sss.onScreen(SHOES_ON_BANK)
             val marker = Phone.picture().yellow(Sss.find("picture").visibleBounds)
             assertTrue("the word at $word is not covered", Phone.picture().yellow(word).share > 0.35f)
-            val room = (word.height() * 0.7f).toInt()
-            val allowed = Rect(word.left - room, word.top - room, word.right + room, word.bottom + room)
+            val beside = (word.height() * 0.4f).toInt()
+            val above = (word.height() * 0.7f).toInt()
+            val allowed = Rect(word.left - beside, word.top - above, word.right + beside, word.bottom + above)
             assertTrue("the marker is at ${marker.box}, the word at $word", allowed.contains(marker.box))
+            assertTrue("only ${marker.box} of the word at $word is covered", marker.box.left <= word.left + 1 && marker.box.right >= word.right - 1)
         }
         Phone.keep("detail-sorotan")
     }
@@ -130,6 +138,7 @@ class SearchTest {
 
         // A double tap zooms in on the spot under the finger.
         Phone.device.click(x, y)
+        SystemClock.sleep(100) // without a pause, both count as one tap
         Phone.device.click(x, y)
         eventually {
             val near = marker()
@@ -170,6 +179,6 @@ class SearchTest {
 
     private companion object {
         /** The word "sepatu" on `contoh/transfer.png`, measured in its pixels. */
-        val SHOES_ON_BANK = Rect(660, 936, 790, 975)
+        val SHOES_ON_BANK = Rect(659, 932, 791, 975)
     }
 }

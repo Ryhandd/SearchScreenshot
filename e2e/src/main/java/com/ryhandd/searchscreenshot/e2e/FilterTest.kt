@@ -28,7 +28,7 @@ class FilterTest {
             Sss.tap("kind_$kind")
             Sss.summary("$expected screenshot")
             eventually {
-                val shown = Sss.all("thumbnail").map { it.contentDescription.orEmpty() }
+                val shown = Sss.all("thumbnail").map { it.spoken() }
                 assertEquals(expected, shown.size)
                 shown.forEach { assertTrue(it, it.startsWith("Screenshot $label")) }
             }

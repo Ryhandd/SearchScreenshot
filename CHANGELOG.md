@@ -8,7 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), ve
 Rilis pertama.
 
 ### Fitur
-- **Cari isi screenshot**: teks di semua screenshot dibaca langsung di HP (ML Kit, modelnya ada di dalam aplikasi) dan disimpan di database lokal. Hasil muncul sambil mengetik.
+- **Cari isi screenshot**: teks di semua screenshot dibaca langsung di HP (ML Kit, modelnya ada di dalam aplikasi) dan disimpan di database lokal. Hasil muncul sambil mengetik, juga kalau ada huruf mirip yang tertukar waktu dibaca.
 - **Sorotan di gambar**: kata yang cocok distabilo kuning tepat di tempatnya, juga di screenshot mode gelap dan screenshot panjang.
 - **Filter** jenis (transaksi, resi, chat, link) dan tanggal (hari ini, 7 hari, 30 hari, tahun ini, atau rentang sendiri).
 - **Salin teks** semuanya atau baris yang diketuk saja, **buka link** yang ada di gambar, dan **bagikan** gambar aslinya.

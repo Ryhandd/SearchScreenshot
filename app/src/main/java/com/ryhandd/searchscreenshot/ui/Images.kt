@@ -38,9 +38,19 @@ class Images(private val context: Context, private val db: ShotDb) {
     // A few at a time keeps scrolling smooth on phones with little memory.
     private val decoding: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(3)
 
-    /** Small whole-screenshot picture for the gallery, made and cached by Android itself. */
+    /**
+     * Small picture for the gallery, made and cached by Android itself. Android would squeeze a very tall
+     * screenshot into a blur a few pixels wide, so of those only the top is shown, but sharp.
+     */
     suspend fun thumbnail(shot: Shot, width: Int): ImageBitmap? = load("t${shot.id}/$width") {
-        context.contentResolver.loadThumbnail(shot.uri, Size(width, width * 2), null)
+        if (shot.height > shot.width * 5 / 2) {
+            region(shot.id) {
+                val top = Rect(0, 0, it.width, minOf(it.width * 2, it.height))
+                it.decodeRegion(top, sampled(it.width / width.coerceAtLeast(1)))
+            }
+        } else {
+            context.contentResolver.loadThumbnail(shot.uri, Size(width, width * 2), null)
+        }
     }
 
     /** Strip around the matches, or null when the screenshot is gone or was not read yet. */

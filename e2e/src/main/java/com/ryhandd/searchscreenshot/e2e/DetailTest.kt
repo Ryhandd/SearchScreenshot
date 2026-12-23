@@ -69,7 +69,7 @@ class DetailTest {
 
     @Test fun offersNothingUselessForAPictureWithoutText() {
         eventually {
-            val picture = Sss.all("thumbnail").find { Sample.PICTURE.fullTime in it.contentDescription.orEmpty() }
+            val picture = Sss.all("thumbnail").find { Sample.PICTURE.fullTime in it.spoken() }
             if (picture == null) Sss.find("gallery").scroll(Direction.DOWN, 0.5f)
             (picture ?: throw AssertionError("the picture is not in the gallery")).click()
         }
@@ -122,6 +122,7 @@ class DetailTest {
         assertEquals(0, inTrash())
 
         Sss.tap("delete")
+        Phone.waitForConfirmation()
         Phone.keep("sampah-konfirmasi-android")
         Phone.confirm(true)
         Sss.summary("0 screenshot cocok")
@@ -139,16 +140,13 @@ class DetailTest {
 
     @Test fun noticesWhatOtherAppsDelete() {
         Sss.open(Sample.TIMETABLE)
-        val name = Phone.sh("content query --uri content://media/external/images/media --projection _id:_display_name | grep $TIMETABLE_TIME")
-        val id = Regex("_id=(\\d+)").find(name)!!.groupValues[1]
-        Phone.sh("content delete --uri content://media/external/images/media/$id")
+        Sample.TIMETABLE.delete()
         device.pressBack()
         Sss.summary("0 screenshot cocok")
     }
 
     private companion object {
         /** "sepatu lari putih" on `contoh/transfer.png`, measured in its pixels. */
-        val NOTE_ON_BANK = Rect(660, 936, 975, 975)
-        const val TIMETABLE_TIME = "071500"
+        val NOTE_ON_BANK = Rect(659, 932, 975, 975)
     }
 }

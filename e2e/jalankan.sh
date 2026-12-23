@@ -110,14 +110,22 @@ for class in FirstStartTest SearchTest FilterTest DetailTest BackgroundTest Lock
   run "$class" "$RUNNER" -e class "$APP.e2e.$class"
 done
 
+# What the OCR made of the samples, to look up a word that was not found.
+adb pull "/data/data/$APP/databases" "$OUT/database" >/dev/null
+
 say "Restart HP, aplikasi tidak dibuka lagi"
 adb shell "locksettings clear --old 1234; am force-stop $APP; rm -f /data/data/$APP/shared_prefs/lock.xml"
 adb shell am start -W -n "$APP/.ui.MainActivity" >/dev/null
 sleep 8
 adb shell input keyevent HOME
 sleep 2
-adb reboot
-sleep 15
+# The way the power menu does it. `adb reboot` is more like pulling the battery: Android forgets that the app was ever used.
+adb shell setprop debug.sss.before 1
+timeout 60 adb shell svc power reboot </dev/null
+for _ in $(seq 60); do
+  [ "$(timeout 5 adb shell getprop debug.sss.before 2>/dev/null </dev/null | tr -d '\r')" = 1 ] || break
+  sleep 1
+done
 wait_for_boot
 adb shell setprop debug.sss.restarted 1
 adb logcat >>"$OUT/logcat.txt" 2>/dev/null &
@@ -125,7 +133,10 @@ run setelah-restart "$RUNNER" -e class "$APP.e2e.BackgroundTest#keepsWatchingAft
 
 say "APK rilis untuk HP (ARM), dijalankan lewat penerjemah milik Android"
 adb uninstall "$APP" >/dev/null
-if adb install "$APKS/app-release-arm.apk"; then
+if [ "$API" = 30 ]; then
+  # Its translator crashes by itself on the arithmetic mode of the text recognition: "CHECK failed" in Arm64WriteToFpcr.
+  row "APK ARM" "" "dilewati, penerjemah ARM di emulator Android 11 rusak"
+elif adb install "$APKS/app-release-arm.apk"; then
   run apk-arm "$RUNNER" -e class "$APP.e2e.SearchTest#findsWhatIsTyped,$APP.e2e.SearchTest#marksTheRightSpotOnTheScreenshot"
 else
   row "APK ARM" "" "dilewati, emulator ini tidak bisa"

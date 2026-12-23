@@ -31,7 +31,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,6 +173,15 @@ fun RangeDialog(initial: DateRange?, onSelect: (DateRange) -> Unit, onDismiss: (
                     stringResource(R.string.period_custom),
                     Modifier.padding(start = 24.dp, end = 12.dp, top = 20.dp),
                     style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            headline = {
+                val from = state.selectedStartDateMillis?.toDate()
+                val to = state.selectedEndDateMillis?.toDate()
+                Text(
+                    if (from == null) stringResource(R.string.range_hint) else rangeText(DateRange(from, to ?: from)),
+                    Modifier.padding(start = 24.dp, end = 12.dp, top = 2.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             },
             showModeToggle = false,

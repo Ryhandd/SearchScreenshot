@@ -83,10 +83,12 @@ class FirstStartTest {
             assertEquals("Akses foto Semua foto. Yang dibaca hanya screenshot.", Sss.words("access"))
             assertTrue("tidak punya izin internet" in Sss.words("offline"))
         }
-        val version = Phone.sh("dumpsys package ${Sss.ID} | grep -m 1 versionName").substringAfter("=")
+        val about = Phone.sh("dumpsys package ${Sss.ID}").lines().map { it.trim() }
+        val version = about.first { it.startsWith("versionName=") }.substringAfter("=")
         assertTrue(Sss.words("source"), Sss.words("source").startsWith("Versi $version"))
-        val permissions = Phone.sh("dumpsys package ${Sss.ID} | grep android.permission.")
-        assertFalse(permissions, "INTERNET" in permissions || "ACCESS_NETWORK_STATE" in permissions)
+        val permissions = about.filter { it.startsWith("android.permission.") }
+        assertTrue("the permissions are not listed", permissions.any { Phone.photoPermission in it })
+        assertFalse("$permissions", permissions.any { "INTERNET" in it || "ACCESS_NETWORK_STATE" in it })
 
         Inbox.link = null
         Sss.tap("source")

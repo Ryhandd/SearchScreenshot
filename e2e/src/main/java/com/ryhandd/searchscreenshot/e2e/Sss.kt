@@ -26,10 +26,17 @@ object Sss {
 
     fun isRunning() = Phone.sh("pidof $ID").isNotEmpty()
 
+    /** Goes to the home screen and stays there until Android has really put the app away, which takes a moment. */
+    fun leave() {
+        device.pressHome()
+        val end = SystemClock.uptimeMillis() + 6000
+        while ("mStopped=true" !in Phone.sh("dumpsys activity $ID/.ui.MainActivity") && SystemClock.uptimeMillis() < end) SystemClock.sleep(200)
+        SystemClock.sleep(500)
+    }
+
     /** Ends the process the way Android does when it needs memory. Jobs and saved screens stay. */
     fun loseProcess() {
-        device.pressHome()
-        SystemClock.sleep(1000)
+        leave()
         Phone.sh("am kill $ID; sleep 1; pid=$(pidof $ID) && kill -9 \$pid")
         eventually { assertFalse("the app is still running", isRunning()) }
     }
@@ -127,6 +134,10 @@ object Sss {
         )
     }
 }
+
+/** What a screen reader says about an element. Compose keeps the description in a child of its own. */
+fun UiObject2.spoken(): String =
+    (listOf(contentDescription) + children.map { it.spoken() }).filterNot { it.isNullOrBlank() }.joinToString(" ")
 
 fun UiObject2.words(): String =
     (listOf(text) + children.map { it.words() })

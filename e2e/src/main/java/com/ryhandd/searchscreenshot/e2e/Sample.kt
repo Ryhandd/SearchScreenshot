@@ -49,6 +49,12 @@ enum class Sample(
 
     fun bytes(): ByteArray = Phone.context.assets.open(file).use { it.readBytes() }
 
+    /** Removes the image for good, like a gallery app without a trash would. */
+    fun delete() {
+        val gone = Phone.context.contentResolver.delete(Media.EXTERNAL_CONTENT_URI, "${Media.DISPLAY_NAME} = ?", arrayOf(fileName))
+        assertEquals("$fileName was not deleted", 1, gone)
+    }
+
     private fun save() {
         val resolver = Phone.context.contentResolver
         val row = ContentValues().apply {

@@ -53,11 +53,48 @@ object Norm {
         return n
     }
 
-    /** What gets stored for searching: folded lines, plus number-squeezed copies where they differ. */
+    /**
+     * The rough look of a word: letters that OCR mixes up become the same one, so "lnforrnasi" and "informasi" agree.
+     * The result is in capitals and therefore never mistaken for normal folded text.
+     * [source] is told which chars of [text] each char of the result stands for.
+     */
+    fun shapes(text: String, source: (first: Int, last: Int) -> Unit = { _, _ -> }): String = buildString(text.length) {
+        var i = 0
+        while (i < text.length) {
+            val first = i
+            var end = i
+            while (arches(text, end) > 0) end += arches(text, end)
+            when {
+                end - i >= 2 -> { append('M'); i = end }
+                text.startsWith("vv", i) -> { append('W'); i += 2 }
+                else -> append(shape(text[i++]))
+            }
+            source(first, i - 1)
+        }
+    }
+
+    /** Length of an "m", "n" or "rn" at [i]. Two or more of them in a row are hard to tell from a single "m". */
+    private fun arches(text: String, i: Int): Int = when {
+        i >= text.length -> 0
+        text[i] == 'm' || text[i] == 'n' -> 1
+        text.startsWith("rn", i) -> 2
+        else -> 0
+    }
+
+    private fun shape(c: Char): Char = when (c) {
+        'i', '1', '|', '!' -> 'L'
+        '0' -> 'O'
+        '2' -> 'Z'
+        '5' -> 'S'
+        '8' -> 'B'
+        else -> c.uppercaseChar()
+    }
+
+    /** What gets stored for searching: folded lines, number-squeezed copies where they differ, and the look of all of them. */
     fun searchText(page: Page): String {
         val plain = page.lines.map { fold(it.text) }
-        val extra = plain.map(::squeeze).filterIndexed { i, s -> s != plain[i] }
-        return (plain + extra).joinToString("\n")
+        val squeezed = plain.map(::squeeze)
+        return (plain + squeezed.filterIndexed { i, s -> s != plain[i] } + squeezed.map { shapes(it) }).joinToString("\n")
     }
 }
 
@@ -73,6 +110,8 @@ data class Query(val terms: List<Term>) {
         terms.all { term -> term.spellings.any { it in searchText } }
 
     companion object {
+        /** Shorter words have to be read correctly, or "mall" would find every "Email". */
+        private const val MIN_SHAPES = 5
         private val TOKEN = Regex("\"([^\"]+)\"?|(\\S+)")
 
         fun parse(raw: String): Query {
@@ -80,7 +119,10 @@ data class Query(val terms: List<Term>) {
                 .map { m -> (m.groupValues[1].ifEmpty { m.groupValues[2] }).trim().replace(Regex("\\s+"), " ") }
                 .filter { it.isNotEmpty() && it != "\"" }
                 .distinct()
-                .map { Term(listOf(it, Norm.squeeze(it)).distinct()) }
+                .map { typed ->
+                    val number = Norm.squeeze(typed)
+                    Term(listOfNotNull(typed, number, Norm.shapes(number).takeIf { number.length >= MIN_SHAPES }).distinct())
+                }
                 .toList()
             return Query(terms)
         }
@@ -92,24 +134,33 @@ object Matcher {
 
     fun find(page: Page, query: Query): List<Box> {
         if (query.isEmpty) return emptyList()
+        val spellings = query.terms.flatMap { it.spellings }
         val found = LinkedHashSet<Box>()
         for (line in page.lines) {
             val plain = Projection.of(line)
             val squeezed = plain.squeezed()
-            for (term in query.terms) for (spelling in term.spellings) {
-                plain.boxesOf(spelling, found)
-                if (squeezed != null) squeezed.boxesOf(spelling, found)
+            val exact = LinkedHashSet<Box>()
+            val similar = LinkedHashSet<Box>()
+            for (spelling in spellings) {
+                plain.boxesOf(spelling, exact)
+                squeezed?.boxesOf(spelling, exact)
             }
+            val shapes = (squeezed ?: plain).shapes()
+            for (spelling in spellings) shapes.boxesOf(spelling, similar)
+            found += exact
+            // Words that were read correctly look right as well, and are marked already.
+            found += similar.filter { s -> exact.none { s.centerX in it.left..it.right } }
         }
         return found.sortedWith(compareBy({ it.top }, { it.left }))
     }
 
-    /** Folded line text where every char still knows which word, and which spot in it, it came from. */
+    /** Folded line text where every char still knows which word it came from, and which chars of it: [pos] to [end]. */
     private class Projection(
         val line: Line,
         val text: String,
         val word: IntArray,
         val pos: IntArray,
+        val end: IntArray = pos,
     ) {
         fun squeezed(): Projection? {
             val keep = text.indices.filterNot { Norm.isSeparator(text, it) }
@@ -119,6 +170,16 @@ object Matcher {
                 String(CharArray(keep.size) { text[keep[it]] }),
                 IntArray(keep.size) { word[keep[it]] },
                 IntArray(keep.size) { pos[keep[it]] },
+            )
+        }
+
+        fun shapes(): Projection {
+            val first = ArrayList<Int>(text.length)
+            val last = ArrayList<Int>(text.length)
+            val shapes = Norm.shapes(text) { a, b -> first += a; last += b }
+            return Projection(
+                line, shapes,
+                IntArray(shapes.length) { word[first[it]] }, IntArray(shapes.length) { pos[first[it]] }, IntArray(shapes.length) { end[last[it]] },
             )
         }
 
@@ -136,9 +197,9 @@ object Matcher {
             while (first <= last && word[first] < 0) first++
             while (last >= first && word[last] < 0) last--
             if (first > last) return null
-            var box = part(word[first], pos[first], if (word[first] == word[last]) pos[last] else Int.MAX_VALUE)
+            var box = part(word[first], pos[first], if (word[first] == word[last]) end[last] else Int.MAX_VALUE)
             for (w in word[first] + 1..word[last]) {
-                box = box.union(part(w, 0, if (w == word[last]) pos[last] else Int.MAX_VALUE))
+                box = box.union(part(w, 0, if (w == word[last]) end[last] else Int.MAX_VALUE))
             }
             return box
         }

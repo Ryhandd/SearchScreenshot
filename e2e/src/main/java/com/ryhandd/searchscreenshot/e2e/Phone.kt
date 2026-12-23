@@ -36,15 +36,17 @@ object Phone {
         return device.executeShellCommand("sh ${file.path.replace("/storage/emulated/0", "/data/media/0")}").trim()
     }
 
-    fun picture(): Bitmap {
+    fun picture(): Bitmap = checkNotNull(pictureIfAllowed()) { "Android did not return a picture of the screen" }
+
+    /** Null while an app forbids pictures of itself, which the lock does on Android 11 and 12. */
+    fun pictureIfAllowed(): Bitmap? {
         device.waitForIdle()
-        val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "Android did not return a picture of the screen" }
-        return shot.copy(Bitmap.Config.ARGB_8888, false)
+        return instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false)
     }
 
     /** Saves the screen as a file that CI hands out, to look at the design and at failures. */
     fun keep(name: String) {
-        val shot = picture()
+        val shot = pictureIfAllowed() ?: return
         File(results, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -67,7 +69,11 @@ object Phone {
         device.waitForIdle()
     }
 
-    /** Answers "allow this app to move the photo to the trash?". */
+    /** Android asks "allow this app to move the photo to the trash?". */
+    fun waitForConfirmation() =
+        eventually(20) { assertTrue("Android did not ask for a confirmation", device.hasObject(By.res("android:id/button1"))) }
+
+    /** Answers that question. */
     fun confirm(yes: Boolean) {
         eventually(20) {
             val button = device.findObject(By.res(if (yes) "android:id/button1" else "android:id/button2"))
@@ -122,7 +128,7 @@ fun <T> eventually(seconds: Int = 10, check: () -> T): T {
     }
 }
 
-/** Marker yellow found in a part of the screen. [box] outlines all of it. */
+/** Marker yellow found in a part of the screen. [box] outlines all of it, single yellowish pixels do not count. */
 class Yellow(val count: Int, val box: Rect, private val area: Rect) {
     val share get() = count.toFloat() / (area.width() * area.height())
 }
@@ -131,17 +137,23 @@ fun Bitmap.yellow(where: Rect): Yellow {
     val area = Rect(where)
     check(area.intersect(0, 0, width, height)) { "$where is not on the screen" }
     val pixels = IntArray(area.width() * area.height())
-    getPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
-    var count = 0
+    val w = area.width()
+    getPixels(pixels, 0, w, area.left, area.top, w, area.height())
+    val isYellow = BooleanArray(pixels.size) { isMarker(pixels[it]) }
+    val counts = BooleanArray(pixels.size)
     val box = Rect()
-    for (i in pixels.indices) {
-        if (!isMarker(pixels[i])) continue
-        val x = area.left + i % area.width()
-        val y = area.top + i / area.width()
-        if (count++ == 0) box.set(x, y, x + 1, y + 1) else box.union(x, y)
+    for (y in 0..area.height() - PATCH) for (x in 0..w - PATCH) {
+        if (!isYellow[y * w + x]) continue
+        val patch = (0 until PATCH * PATCH).map { (y + it / PATCH) * w + x + it % PATCH }
+        if (!patch.all { isYellow[it] }) continue
+        patch.forEach { counts[it] = true }
+        box.union(area.left + x, area.top + y, area.left + x + PATCH, area.top + y + PATCH)
     }
-    return Yellow(count, box, area)
+    return Yellow(counts.count { it }, box, area)
 }
+
+/** Yellow counts from this many pixels in a square on. */
+private const val PATCH = 3
 
 /** The hue of #FFE04A, also where it lies over grey. Orange and pale yellow do not count. */
 private fun isMarker(argb: Int): Boolean {

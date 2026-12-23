@@ -13,6 +13,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.ryhandd.searchscreenshot.core.Box
 import com.ryhandd.searchscreenshot.core.Line
 import com.ryhandd.searchscreenshot.core.Page
+import com.ryhandd.searchscreenshot.core.Snap
 import com.ryhandd.searchscreenshot.core.Word
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -85,8 +86,21 @@ class Ocr(private val context: Context) {
                 .mapNotNull { e -> e.boundingBox?.let { b -> Word(e.text, Box(b.left, b.top, b.right, b.bottom)) } }
                 .filter { it.text.isNotBlank() }
                 .takeIf { it.isNotEmpty() }
-                ?.let(::Line)
+                ?.let { snapped(Line(it), bitmap) }
         }
+    }
+
+    /** Puts the word boxes exactly around the letters. */
+    private fun snapped(line: Line, bitmap: Bitmap): Line {
+        val room = (line.box.height * Snap.MARGIN).toInt()
+        val left = (line.box.left - room).coerceAtLeast(0)
+        val width = minOf(line.box.right + room, bitmap.width) - left
+        val top = line.box.top.coerceAtLeast(0)
+        val height = minOf(line.box.bottom, bitmap.height) - top
+        if (width <= 0 || height <= 0) return line
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, left, top, width, height)
+        return Snap.words(line, pixels, left, width)
     }
 
     private fun open(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")

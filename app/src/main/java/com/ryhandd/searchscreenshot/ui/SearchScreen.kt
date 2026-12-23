@@ -278,7 +278,7 @@ private fun SummaryRow(count: Int?, everything: Boolean, period: Period, onPerio
                 .clip(RoundedCornerShape(8.dp))
                 .testTag("period")
                 .clickable(role = Role.Button, onClick = onPeriod)
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

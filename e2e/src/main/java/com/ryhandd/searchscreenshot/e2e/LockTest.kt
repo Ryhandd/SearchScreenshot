@@ -55,7 +55,7 @@ class LockTest {
         Phone.keep("kunci-1-pengaturan")
 
         // Leaving the app locks it. Coming back asks by itself, and only once.
-        device.pressHome()
+        Sss.leave()
         Sss.start()
         Phone.waitForPrompt(OPEN)
         Phone.keep("kunci-2-diminta")
@@ -76,7 +76,6 @@ class LockTest {
         device.pressRecentApps()
         SystemClock.sleep(2500)
         Phone.keep("kunci-4-aplikasi-terakhir")
-        device.pressHome()
 
         // A new process starts locked.
         Sss.loseProcess()
@@ -96,7 +95,7 @@ class LockTest {
         Sss.tap("lock_switch")
         Phone.enterPin(OFF)
         eventually { assertFalse("the lock is still on", lockIsOn()) }
-        device.pressHome()
+        Sss.leave()
         Sss.start()
         eventually { assertTrue(Sss.has("settings_screen")) }
         assertFalse(Sss.has("locked"))
@@ -112,7 +111,7 @@ class LockTest {
         Phone.waitForPrompt(ON)
         touchUntil("the lock is still off") { !device.hasObject(By.text(ON)) && lockIsOn() }
 
-        device.pressHome()
+        Sss.leave()
         Sss.start()
         Phone.waitForPrompt(OPEN)
         Phone.keep("kunci-5-sidik-jari")

@@ -113,6 +113,37 @@ class SearchTest {
         assertEquals("cafe creme", Norm.fold("Café CRÈME"))
     }
 
+    /** Letters that look the same are mixed up by every OCR now and then. */
+    private val misread = PageBuilder()
+        .at(0, 0, "lnformasi Penerimna").at(0, 60, "Prornosi 1ndonesia").at(0, 120, "Resi LX447192O385").build()
+
+    @Test fun findsWordsTheOcrMisread() {
+        for (q in listOf("informasi", "penerima", "PROMOSI", "indonesia", "lx4471920385", "\"informasi penerima\"")) assertTrue(q, found(misread, q))
+        assertFalse(found(misread, "informal"))
+    }
+
+    @Test fun shortWordsHaveToBeReadCorrectly() {
+        val page = PageBuilder().at(0, 0, "Email halo install").build()
+        assertFalse(found(page, "mall"))
+        assertFalse(found(page, "ali"))
+        assertFalse(found(page, "10"))
+        assertTrue(found(page, "mail"))
+    }
+
+    @Test fun differentNumbersStayDifferent() {
+        val page = PageBuilder().at(0, 0, "261220140298").build()
+        assertTrue(found(page, "261220140298"))
+        for (wrong in listOf("261220140299", "261250140298", "261220110298", "861220140298")) assertFalse(wrong, found(page, wrong))
+    }
+
+    @Test fun shapesKeepTrackOfTheirSource() {
+        val spans = mutableListOf<Pair<Int, Int>>()
+        assertEquals("KOLOMYA", Norm.shapes("kolomnya") { a, b -> spans += a to b })
+        assertEquals(listOf(0 to 0, 1 to 1, 2 to 2, 3 to 3, 4 to 5, 6 to 6, 7 to 7), spans)
+        assertEquals(Norm.shapes("modem"), Norm.shapes("modern"))
+        assertEquals("", Norm.shapes(""))
+    }
+
     @Test fun emptyInputGivesNoTerms() {
         assertTrue(Query.parse("   ").isEmpty)
         assertTrue(Query.parse("\"").isEmpty)
@@ -154,12 +185,88 @@ class MatcherTest {
         assertEquals(page.lines[0].box, boxes(page, "123456789012").single())
     }
 
+    @Test fun misreadWordsAreMarkedToo() {
+        val page = PageBuilder().at(100, 0, "Total Penerimna baru").at(100, 60, "Penerima").build()
+        assertEquals(listOf(page.lines[0].words[1].box, page.lines[1].box), boxes(page, "penerima"))
+    }
+
+    @Test fun aWordIsNeverMarkedTwice() {
+        val page = PageBuilder().at(100, 0, "kolomnya kolom").at(100, 60, "modern Rp350.000").build()
+        assertEquals(2, boxes(page, "kolom").size)
+        assertEquals(1, boxes(page, "modern").size)
+        assertEquals(1, boxes(page, "rp350000").size)
+        assertEquals(1, boxes(page, "350.000").size)
+    }
+
     @Test fun everyIndexHitCanBeMarked() {
-        val pages = with(Samples) { listOf(transfer, parcel, chat, browser, note) }
-        for (page in pages) for (q in listOf("sepatu", "42", "350000", "a", "lx44", "des 2026", "\"lari a\"")) {
+        val misread = PageBuilder().at(100, 0, "35O.OOO Sepatv").at(100, 60, "Iari alumnl").build()
+        val pages = with(Samples) { listOf(transfer, parcel, chat, browser, note) } + misread
+        for (page in pages) for (q in listOf("sepatu", "42", "350000", "a", "lx44", "des 2026", "\"lari a\"", "alumni", "alumn", "350.000")) {
             val query = Query.parse(q)
             if (query.matches(Norm.searchText(page))) assertTrue(q, Matcher.find(page, query).isNotEmpty())
         }
+    }
+}
+
+/** Lines drawn as plain bars: 4 px of ink and 4 px of nothing for a letter, 14 px of nothing for a space. */
+class SnapTest {
+    private val paper = 0xFFFFFFFF.toInt()
+    private val ink = 0xFF202020.toInt()
+
+    private class Drawing(val pixels: IntArray, val words: List<Box>)
+
+    /** [letters] is the number of letters of each word, the first one starts at column 60. */
+    private fun draw(letters: List<Int>, paper: Int = this.paper, ink: Int = this.ink, decorate: (IntArray) -> Unit = {}): Drawing {
+        val pixels = IntArray(WIDTH * HEIGHT) { paper }
+        var x = 60
+        val words = letters.map { count ->
+            val left = x
+            repeat(count) { i ->
+                for (y in 8..<32) for (c in x..<x + 4) pixels[y * WIDTH + c] = ink
+                x += if (i == count - 1) 4 else 8
+            }
+            Box(left, 0, x, HEIGHT).also { x += 14 }
+        }
+        decorate(pixels)
+        return Drawing(pixels, words)
+    }
+
+    private fun line(boxes: List<Box>) = Line(boxes.mapIndexed { i, b -> Word("w$i", b) })
+    private fun off(boxes: List<Box>, left: Int, right: Int) = boxes.map { it.copy(left = it.left + left, right = it.right + right) }
+    private fun snapped(boxes: List<Box>, d: Drawing) = Snap.words(line(boxes), d.pixels, 0, WIDTH).words.map { it.box }
+
+    @Test fun movesWordsOntoTheirLetters() {
+        val d = draw(listOf(3, 6, 4, 1, 5))
+        for ((l, r) in listOf(0 to 0, 9 to 11, -9 to -7, 6 to -8, -5 to 9)) assertEquals("$l $r", d.words, snapped(off(d.words, l, r), d))
+    }
+
+    @Test fun worksForASingleWordAndForLightTextOnDark() {
+        val one = draw(listOf(7), paper = 0xFF232D34.toInt(), ink = 0xFFE8EDF0.toInt())
+        assertEquals(one.words, snapped(off(one.words, 8, 9), one))
+        assertEquals(one.words, snapped(off(one.words, -10, -6), one))
+    }
+
+    @Test fun leavesTheLineAloneWhenThereAreNoGaps() {
+        val underlined = draw(listOf(3, 5)) { p -> for (x in 0..<WIDTH) p[34 * WIDTH + x] = ink }
+        val rough = off(underlined.words, 6, 8)
+        assertEquals(rough, snapped(rough, underlined))
+        val blank = Drawing(IntArray(WIDTH * HEIGHT) { paper }, underlined.words)
+        assertEquals(rough, snapped(rough, blank))
+    }
+
+    @Test fun picturesBetweenWordsAreNotPartOfThem() {
+        // An emoji that the OCR skipped, between the first and the second word.
+        val d = draw(listOf(3, 4, 5)) { p -> for (y in 6..<34) for (x in 0..<30) p[y * WIDTH + 94 + x] = p[y * WIDTH + 94 + x] and 0xFFE0A030.toInt() }
+        val words = listOf(d.words[0], d.words[2])
+        val found = snapped(off(words, 4, 5), d)
+        assertEquals(words[0].left, found[0].left)
+        assertEquals(words[0].right, found[0].right)
+        assertEquals(words[1], found[1])
+    }
+
+    private companion object {
+        const val WIDTH = 400
+        const val HEIGHT = 40
     }
 }
 

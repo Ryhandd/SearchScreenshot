@@ -70,11 +70,11 @@ class EngineTest {
         }
     }
 
-    private fun assertNear(expected: Box, actual: Box, tolerance: Int = 14) {
-        val off = listOf(
-            expected.left - actual.left, expected.top - actual.top, expected.right - actual.right, expected.bottom - actual.bottom,
-        ).maxOf { abs(it) }
-        assertTrue("expected $expected but the word was found at $actual", off <= tolerance)
+    /** Left and right have to fit to the letter. Above and below there is only empty space. */
+    private fun assertNear(expected: Box, actual: Box) {
+        val beside = maxOf(abs(expected.left - actual.left), abs(expected.right - actual.right))
+        val above = maxOf(abs(expected.top - actual.top), abs(expected.bottom - actual.bottom))
+        assertTrue("expected $expected but the word was found at $actual", beside <= 6 && above <= 14)
     }
 
     @Test fun readsTextAndKnowsWhereItIs() = runBlocking {

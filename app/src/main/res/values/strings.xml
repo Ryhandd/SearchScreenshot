@@ -54,6 +54,7 @@
     <string name="period_month">30 hari terakhir</string>
     <string name="period_year">Tahun ini</string>
     <string name="period_custom">Pilih tanggal</string>
+    <string name="range_hint">Ketuk hari pertama, lalu hari terakhir</string>
     <string name="show">Tampilkan</string>
     <string name="cancel">Batal</string>
 

@@ -41,7 +41,7 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 
 | | Fitur | Keterangan |
 |---|---|---|
-| 🔎 | **Cari isi screenshot** | Hasil muncul sambil mengetik. Bisa beberapa kata sekaligus dengan urutan bebas, dan `350000` juga menemukan `Rp350.000`. |
+| 🔎 | **Cari isi screenshot** | Hasil muncul sambil mengetik. Bisa beberapa kata sekaligus dengan urutan bebas, dan `350000` juga menemukan `Rp350.000`. Kata yang hurufnya salah terbaca (`l` jadi `I`, `rn` jadi `m`, `0` jadi `O`) tetap ketemu. |
 | 🖍️ | **Sorotan di gambar** | Kata yang cocok distabilo tepat di tempatnya. Kalau ada banyak, tinggal lompat dari satu ke berikutnya. |
 | 🗂️ | **Filter jenis** | Transaksi, resi, chat, dan link. Jenisnya ditentukan otomatis dari isi teksnya. |
 | 📅 | **Filter tanggal** | Hari ini, 7 hari, 30 hari, tahun ini, atau rentang tanggal sendiri. |
