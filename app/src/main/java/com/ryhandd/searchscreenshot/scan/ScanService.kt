@@ -76,7 +76,7 @@ class ScanService : Service() {
                 }
                 last = state
             }
-            // Android 14 puts the notification back in its place with every update, even while a finger is swiping it away.
+            // Often enough to see it move. Every update is work for the phone as well, which has enough to do now.
             delay(if (state.running) 3_000 else 1_000)
         }
         stopSelf()
