@@ -4,6 +4,9 @@ import android.graphics.Rect
 import android.os.SystemClock
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiObject2
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.regex.Pattern
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,11 +52,11 @@ object Sss {
         Phone.sh("pm clear $ID; pm revoke $ID ${Phone.photoPermission}")
     }
 
-    /** Where most tests begin: just started, all samples read, no lock, no filter. */
+    /** Where most tests begin: just started, all samples read, no lock, no filter, light like the phone. */
     fun ready() {
         cleanPhone()
         Sample.install()
-        Phone.sh("am force-stop $ID; rm -f $DATA/shared_prefs/lock.xml; pm grant $ID ${Phone.photoPermission}")
+        Phone.sh("am force-stop $ID; cd $DATA/shared_prefs && rm -f lock.xml looks.xml; pm grant $ID ${Phone.photoPermission}")
         start()
         waitUntilRead()
     }
@@ -101,6 +104,12 @@ object Sss {
     )
 
     // ---- screen ----
+
+    /** A day in the calendar, which speaks Indonesian even though this phone is set to English. */
+    fun day(day: LocalDate): UiObject2 {
+        val spoken = day.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Indonesian))
+        return device.findObject(By.text(Pattern.compile(".*\\b$spoken"))) ?: throw AssertionError("the calendar does not show $spoken")
+    }
 
     fun has(tag: String) = device.hasObject(By.res(tag))
 

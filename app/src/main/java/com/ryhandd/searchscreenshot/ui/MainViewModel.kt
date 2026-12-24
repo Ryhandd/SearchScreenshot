@@ -47,6 +47,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     private val app = application as App
     val images = Images(app, app.db)
     val lock get() = app.lock
+    val looks get() = app.looks
     val scan get() = app.scanner.state
 
     /** True while there is more to read than anyone would wait for. */

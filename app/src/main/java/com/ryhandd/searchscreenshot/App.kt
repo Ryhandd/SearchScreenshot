@@ -12,6 +12,7 @@ import com.ryhandd.searchscreenshot.scan.Ocr
 import com.ryhandd.searchscreenshot.scan.ScanJob
 import com.ryhandd.searchscreenshot.scan.Scanner
 import com.ryhandd.searchscreenshot.security.AppLock
+import com.ryhandd.searchscreenshot.ui.Looks
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ class App : Application() {
     val db by lazy { ShotDb(this) }
     val scanner by lazy { Scanner(media, db, Ocr(this)) }
     val lock by lazy { AppLock(this) }
+    val looks by lazy { Looks(this) }
 
     private var scan: Job? = null
 

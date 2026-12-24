@@ -4,9 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +19,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -170,6 +176,7 @@ class SettingsActions(
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, actions: SettingsActions) {
+    val theme by vm.looks.theme.collectAsStateWithLifecycle()
     val lockOn by vm.lock.enabled.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
@@ -183,6 +190,8 @@ fun SettingsScreen(vm: MainViewModel, actions: SettingsActions) {
     Column(Modifier.fillMaxSize().background(palette.paper).safeDrawingPadding().testTag("settings_screen")) {
         TopBar(stringResource(R.string.settings), actions.back)
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            ThemeChoice(theme, vm.looks::use)
+            HorizontalDivider(color = palette.line)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -238,6 +247,52 @@ fun SettingsScreen(vm: MainViewModel, actions: SettingsActions) {
                 "source",
                 actions.source,
             )
+        }
+    }
+}
+
+/** All choices side by side, because the whole screen shows at once what each of them does. */
+@Composable
+private fun ThemeChoice(selected: Theme, onSelect: (Theme) -> Unit) {
+    val colors = palette
+    val frame = RoundedCornerShape(14.dp)
+    val field = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(frame)
+                .background(colors.surface)
+                .border(1.dp, colors.line, frame)
+                .padding(4.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (theme in Theme.entries) {
+                val active = theme == selected
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(field)
+                        .then(if (active) Modifier.background(colors.marker).border(1.6.dp, colors.onMarker, field) else Modifier)
+                        .testTag("theme_${theme.name}")
+                        .selectable(active, role = Role.RadioButton) { onSelect(theme) }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(theme.label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (active) colors.onMarker else colors.muted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }

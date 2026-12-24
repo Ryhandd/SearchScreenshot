@@ -45,12 +45,15 @@ object Phone {
     /** Null while an app forbids pictures of itself, which the lock does on Android 11 and 12. */
     fun pictureIfAllowed(): Bitmap? {
         device.waitForIdle()
-        return instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false)
+        return pictureRightNow()
     }
 
+    /** Does not wait until the screen has come to rest. */
+    fun pictureRightNow(): Bitmap? = instrumentation.uiAutomation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false)
+
     /** Saves the screen as a file that CI hands out, to look at the design and at failures. */
-    fun keep(name: String) {
-        val shot = pictureIfAllowed() ?: return
+    fun keep(name: String, picture: Bitmap? = pictureIfAllowed()) {
+        val shot = picture ?: return
         File(results, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -169,6 +172,18 @@ fun <T> eventually(seconds: Int = 10, check: () -> T): T {
         }
         SystemClock.sleep(150)
     }
+}
+
+/** The most common colour in a part of the screen, and its share. Looks at 3600 points, which is plenty for that. */
+fun Bitmap.mainColour(where: Rect = Rect(0, 0, width, height)): Pair<Int, Float> {
+    val points = 60
+    val counts = HashMap<Int, Int>()
+    for (row in 0 until points) for (column in 0 until points) {
+        val colour = getPixel(where.left + where.width() * column / points, where.top + where.height() * row / points)
+        counts[colour] = (counts[colour] ?: 0) + 1
+    }
+    val (colour, count) = counts.maxBy { it.value }
+    return colour to count.toFloat() / (points * points)
 }
 
 /** Marker yellow found in a part of the screen. [box] outlines all of it, single yellowish pixels do not count. */

@@ -1,10 +1,8 @@
 package com.ryhandd.searchscreenshot.e2e
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.By
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -70,13 +68,8 @@ class FilterTest {
         assertEquals(if (from == to) from.format(short) else "${from.format(short)} - ${to.format(short)}", Sss.words("period"))
     }
 
-    /** The calendar speaks Indonesian even though this phone is set to English. */
     private fun tapDay(day: LocalDate) {
-        val spoken = day.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Indonesian))
-        eventually {
-            (Phone.device.findObject(By.text(Pattern.compile(".*\\b$spoken")))
-                ?: throw AssertionError("the calendar does not show $spoken")).click()
-        }
+        eventually { Sss.day(day).click() }
         Phone.device.waitForIdle()
     }
 

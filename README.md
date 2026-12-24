@@ -50,6 +50,7 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 | 📤 | **Bagikan** | Kirim gambar aslinya ke aplikasi lain. |
 | 🗑️ | **Hapus ke sampah** | Masuk ke sampah Android dan bisa langsung diurungkan. |
 | 🔒 | **Kunci aplikasi** | Sidik jari, wajah, atau PIN HP. Mati sampai kamu menyalakannya. |
+| 🎨 | **Tema** | Ikut HP, selalu terang, atau selalu gelap. |
 | ⚡ | **Scan otomatis** | Screenshot baru dibaca sendiri walau aplikasinya ditutup. |
 | 🌙 | **Jalan di latar belakang** | Membaca ratusan screenshot lama bisa ditinggal, layar mati pun tetap jalan. Progresnya ada di notifikasi, yang hilang sendiri kalau sudah selesai. |
 | ✈️ | **Tanpa internet** | APK-nya tidak punya izin internet, jadi isi screenshot tidak bisa dikirim ke mana pun. |
@@ -69,6 +70,7 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 - **Menyalin sebagian:** buka screenshotnya, ketuk baris yang mau diambil, lalu **Salin pilihan**.
 - **Memperbesar:** cubit gambarnya atau ketuk dua kali.
 - **Mengunci:** Pengaturan → **Kunci aplikasi**. HP harus sudah punya kunci layar.
+- **Mengganti tema:** Pengaturan → **Tema**, lalu pilih **Ikut HP**, **Terang**, atau **Gelap**.
 
 ## Privasi dan izin
 

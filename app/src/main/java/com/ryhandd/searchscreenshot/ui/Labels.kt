@@ -50,6 +50,13 @@ val Kind.label: Int
         Kind.LINK -> R.string.kind_link
     }
 
+val Theme.label: Int
+    @StringRes get() = when (this) {
+        Theme.PHONE -> R.string.theme_phone
+        Theme.LIGHT -> R.string.theme_light
+        Theme.DARK -> R.string.theme_dark
+    }
+
 @Composable
 fun kindsText(kinds: Set<Kind>): String =
     if (kinds.isEmpty()) stringResource(R.string.kind_other) else kinds.map { stringResource(it.label) }.joinToString(", ")

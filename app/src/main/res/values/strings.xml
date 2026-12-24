@@ -99,6 +99,10 @@
 
     <!-- Settings -->
     <string name="settings">Pengaturan</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_phone">Ikut HP</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
     <string name="settings_lock">Kunci aplikasi</string>
     <string name="settings_lock_body">Minta sidik jari, wajah, atau PIN HP tiap kali aplikasi dibuka.</string>
     <string name="settings_lock_missing">Pasang kunci layar di HP dulu. Ketuk untuk membuka pengaturannya.</string>

@@ -1,5 +1,6 @@
 package com.ryhandd.searchscreenshot.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -8,8 +9,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -88,8 +91,14 @@ private val Type = Typography().run {
 }
 
 @Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun Theme.isDark(): Boolean = when (this) {
+    Theme.PHONE -> isSystemInDarkTheme()
+    Theme.LIGHT -> false
+    Theme.DARK -> true
+}
+
+@Composable
+fun AppTheme(dark: Boolean, content: @Composable () -> Unit) {
     val p = if (dark) Dark else Light
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
@@ -119,7 +128,15 @@ fun AppTheme(content: @Composable () -> Unit) {
         inversePrimary = p.marker,
         surfaceTint = Color.Transparent,
     )
-    CompositionLocalProvider(LocalPalette provides p) {
+    // Parts of the library ask for the setting of the phone, which may be the other one.
+    val phone = LocalConfiguration.current
+    val own = remember(phone, dark) {
+        Configuration(phone).apply {
+            val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night
+        }
+    }
+    CompositionLocalProvider(LocalPalette provides p, LocalConfiguration provides own) {
         MaterialTheme(colorScheme = scheme, typography = Type, content = content)
     }
 }

@@ -3,6 +3,14 @@
 Semua perubahan penting pada SearchScreenshot dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), versi mengikuti [SemVer](https://semver.org/lang/id/).
 
+## [Belum dirilis]
+
+### Baru
+- **Pilihan tema** di Pengaturan: ikut HP, selalu terang, atau selalu gelap. Sebelumnya aplikasinya hanya bisa mengikuti HP.
+
+### Catatan
+- Di Android 11, layar yang muncul sekejap saat aplikasinya dibuka tetap ikut tema HP. Android baru bisa menerima pilihan ini sejak versi 12.
+
 ## [1.1.0] - 2026-12-24
 
 ### Baru

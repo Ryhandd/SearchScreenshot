@@ -48,6 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -92,7 +94,18 @@ class MainActivity : ComponentActivity() {
             // Android only lets it start while the app is visible.
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.longScan.collect { if (it) ScanService.start(this@MainActivity) } }
         }
-        setContent { AppTheme { Root(this, vm) } }
+        setContent {
+            val theme by vm.looks.theme.collectAsStateWithLifecycle()
+            val dark = theme.isDark()
+            SideEffect { matchBars(dark) }
+            AppTheme(dark) { Root(this, vm) }
+        }
+    }
+
+    /** The clock and the buttons of Android lie on top of the app, so they have to stand out from it. */
+    private fun matchBars(dark: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
     }
 
     override fun onStart() {
