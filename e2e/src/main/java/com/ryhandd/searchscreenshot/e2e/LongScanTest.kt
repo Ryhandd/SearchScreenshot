@@ -27,6 +27,8 @@ class LongScanTest {
             """
             cmd statusbar collapse
             device_config delete activity_manager data_sync_fgs_timeout_duration
+            device_config delete activity_manager deferred_fgs_notification_interval
+            am fgs-notification-rate-limit enable
             dumpsys deviceidle unforce
             dumpsys battery reset
             input keyevent WAKEUP
@@ -85,7 +87,7 @@ class LongScanTest {
         val during = Phone.randomCode()
         Phone.takeScreenshotOf("Kode booking $during")
         eventually(30) { assertTrue("the new screenshot was not read", Sss.hasRead(during.lowercase())) }
-        val then = checkNotNull(notification()) { "everything was done already" }
+        val then = waitForNotification()
         assertTrue("$then, so it may just have been its turn", then.reading && then.done < Sample.MANY * 2 / 3)
 
         // Afterwards everything is as before: no service and no notification, only a job that waits for the next one.
@@ -146,7 +148,7 @@ class LongScanTest {
             Sss.find("status")
         }
         eventually(15) { assertEquals("Ketuk baris teks untuk menyalin sebagian saja.", Sss.words("status")) }
-        val now = checkNotNull(notification())
+        val now = waitForNotification()
         assertTrue("$now, so it may just have been its turn", now.reading && now.done < Sample.MANY * 2 / 3)
         Phone.device.pressBack()
         Sss.waitUntilRead(Sample.MANY)
@@ -156,6 +158,14 @@ class LongScanTest {
         Sss.forgetEverything()
         Sample.installMany()
         Phone.sh("pm grant ${Sss.ID} ${Phone.photoPermission}")
+        // Android often holds such notifications back for ten seconds, but not this one. Always, and for ten minutes,
+        // is something no test can miss.
+        Phone.sh(
+            """
+            am fgs-notification-rate-limit disable
+            device_config put activity_manager deferred_fgs_notification_interval 600000
+            """.trimIndent(),
+        )
         Sss.start()
         if (Build.VERSION.SDK_INT >= 33) {
             Phone.waitForPermissionWindow()
@@ -170,6 +180,9 @@ class LongScanTest {
         val reading get() = title == "Membaca teks di screenshot"
         fun isAheadOf(other: Shown) = other.reading && !reading || done > other.done
     }
+
+    /** First Android needs the permission, and then the app some news to tell. */
+    private fun waitForNotification() = eventually(15) { notification() ?: throw AssertionError("there is no notification") }
 
     private fun notificationOnScreen() =
         Phone.device.findObject(By.text("Membaca teks di screenshot")) ?: throw AssertionError("the notification is not on the screen")
