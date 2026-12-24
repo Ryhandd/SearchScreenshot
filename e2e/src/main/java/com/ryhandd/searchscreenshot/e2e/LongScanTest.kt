@@ -102,16 +102,14 @@ class LongScanTest {
         startWithManyScreenshots(notifications = true)
         Sss.leave()
         eventually(15) { assertEquals("Membaca teks di screenshot", notification()?.title) }
-        Phone.sh("cmd statusbar expand-notifications")
-        eventually(20) {
-            // Android wants a slow finger to go more than half of the way, and an emulator is slow.
-            val title = notificationOnScreen().visibleBounds
-            Phone.device.swipe(title.left, title.centerY(), Phone.device.displayWidth - 1, title.centerY(), 10)
-            SystemClock.sleep(1500)
-            Phone.keep("latar-3-digeser")
+        eventually(30) {
+            if (notification() != null) swipeNotificationAway()
+            SystemClock.sleep(500)
             assertNull(notification())
         }
-        repeat(5) {
+        Phone.keep("latar-3-digeser")
+        // Meanwhile the app has news for the notification more than once, and none of it is a reason to show it again.
+        repeat(8) {
             SystemClock.sleep(1000)
             assertNull("the notification is back", notification())
         }
@@ -175,6 +173,12 @@ class LongScanTest {
 
     private fun notificationOnScreen() =
         Phone.device.findObject(By.text("Membaca teks di screenshot")) ?: throw AssertionError("the notification is not on the screen")
+
+    private fun swipeNotificationAway() {
+        Phone.sh("cmd statusbar expand-notifications")
+        val title = eventually { notificationOnScreen().visibleBounds }
+        Phone.flick(title.left, Phone.device.displayWidth - 1, title.centerY())
+    }
 
     /** What the notification of the app says, or null when there is none. */
     private fun notification(): Shown? {

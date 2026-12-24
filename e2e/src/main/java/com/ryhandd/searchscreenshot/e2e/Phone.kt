@@ -7,6 +7,8 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -69,6 +71,31 @@ object Phone {
         Inbox.clipboard = null
         sh("am start -W -n ${context.packageName}/.ClipboardActivity")
         return eventually { Inbox.clipboard ?: throw AssertionError("Nobody read the clipboard") }
+    }
+
+    /**
+     * A finger that goes from one side to the other in 0.4 seconds. [UiDevice.swipe] waits after every step until the
+     * phone has dealt with it. That takes an emulator so long that Android sees a finger standing still.
+     */
+    fun flick(from: Int, to: Int, height: Int) {
+        val finger = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER }
+        val place = MotionEvent.PointerCoords().apply { y = height.toFloat(); pressure = 1f; size = 1f }
+        val start = SystemClock.uptimeMillis()
+        for (step in 0..40) {
+            val time = start + step * 10
+            SystemClock.sleep((time - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            place.x = from + (to - from) * step / 40f
+            val action = when (step) {
+                0 -> MotionEvent.ACTION_DOWN
+                40 -> MotionEvent.ACTION_UP
+                else -> MotionEvent.ACTION_MOVE
+            }
+            val event = MotionEvent.obtain(
+                start, time, action, 1, arrayOf(finger), arrayOf(place), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
+            instrumentation.uiAutomation.injectInputEvent(event, false)
+            event.recycle()
+        }
     }
 
     // ---- windows of Android itself ----

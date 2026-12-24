@@ -59,7 +59,7 @@ class ScanService : Service() {
 
     private suspend fun follow() {
         var last: Scanner.State? = null
-        var seen = false
+        var shown = false
         var quiet = 0
         // One run may be followed by the next, so a single look is not enough.
         while (quiet < 3) {
@@ -68,13 +68,15 @@ class ScanService : Service() {
             if (state.running && state != last) {
                 // Only for as long as it gets ahead. A scan that hangs must not drain the battery.
                 awake.acquire(AWAKE_MILLIS)
-                // Whoever swiped it away does not want to see it again a second later.
-                val shown = notifications.activeNotifications.any { it.id == NOTIFICATION }
-                if (shown || !seen) notifications.notify(NOTIFICATION, notification(state))
-                seen = seen || shown
+                // Whoever swiped it away does not want to see it again a few seconds later.
+                if (!shown || notifications.activeNotifications.any { it.id == NOTIFICATION }) {
+                    // Nothing is shown before Android has the permission for it, which may come in the middle of a scan.
+                    shown = shown || notifications.areNotificationsEnabled()
+                    notifications.notify(NOTIFICATION, notification(state))
+                }
                 last = state
             }
-            // Every update puts the notification back in its place, even while a finger is swiping it away.
+            // Android 14 puts the notification back in its place with every update, even while a finger is swiping it away.
             delay(if (state.running) 3_000 else 1_000)
         }
         stopSelf()
