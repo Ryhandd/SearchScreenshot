@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Starts a clean emulator without a network and runs every test on it.
 #
-#   e2e/jalankan.sh <android api> <folder with the APKs> <folder for the results>
+#   e2e/jalankan.sh <android api> <folder with the APKs> <folder for the results> [part]
 #
+# Parts 1, 2 and 3 take about as long as each other, so CI runs them side by side. Without a part, all of them run.
 # Needs a Linux machine with KVM and the Android SDK, which is what GitHub's runners are.
 set -uo pipefail
 
 API="$1"
 APKS="$2"
 OUT="$3"
+PART="${4:-}"
+[[ "$PART" =~ ^[123]?$ ]] || { echo "There is no part $PART"; exit 1; }
 APP=com.ryhandd.searchscreenshot
 IMAGE="system-images;android-$API;google_apis;x86_64"
 export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
@@ -18,6 +21,7 @@ FAILED=0
 
 say() { echo; echo "== $*"; }
 row() { echo "| $API | $1 | $2 | $3 |" | tee -a "$OUT/ringkasan.md"; }
+part() { [ -z "$PART" ] || [ "$PART" = "$1" ]; }
 
 # Waits until Android has started completely, but not forever.
 wait_for_boot() {
@@ -84,11 +88,13 @@ adb shell settings put global animator_duration_scale 0
 adb logcat -G 16M
 adb logcat >"$OUT/logcat.txt" 2>/dev/null &
 
-say "Mesin: baca teks, database, izin"
-adb install -r "$APKS/app-debug.apk" && adb install -r "$APKS/app-debug-androidTest.apk" || exit 1
-run mesin "$APP.test/androidx.test.runner.AndroidJUnitRunner"
-adb uninstall "$APP.test" >/dev/null
-adb uninstall "$APP" >/dev/null
+if part 1; then
+  say "Mesin: baca teks, database, izin"
+  adb install -r "$APKS/app-debug.apk" && adb install -r "$APKS/app-debug-androidTest.apk" || exit 1
+  run mesin "$APP.test/androidx.test.runner.AndroidJUnitRunner"
+  adb uninstall "$APP.test" >/dev/null
+  adb uninstall "$APP" >/dev/null
+fi
 
 say "Fitur, lewat APK rilis"
 adb install "$APKS/app-release.apk" && adb install "$APKS/e2e-release.apk" || exit 1
@@ -106,40 +112,46 @@ adb logcat -T 1 -s SSS-JARI:I 2>/dev/null | while read -r line; do
 done &
 
 RUNNER="$APP.e2e/androidx.test.runner.AndroidJUnitRunner"
-for class in FirstStartTest SearchTest FilterTest DetailTest BackgroundTest LongScanTest LockTest LooksTest; do
+classes=()
+part 1 && classes+=(FirstStartTest SearchTest FilterTest DetailTest BackgroundTest)
+part 2 && classes+=(LongScanTest)
+part 3 && classes+=(LockTest LooksTest ThemeTest)
+for class in "${classes[@]}"; do
   run "$class" "$RUNNER" -e class "$APP.e2e.$class"
 done
 
 # What the OCR made of the samples, to look up a word that was not found.
 adb pull "/data/data/$APP/databases" "$OUT/database" >/dev/null
 
-say "Restart HP, aplikasi tidak dibuka lagi"
-adb shell "locksettings clear --old 1234; am force-stop $APP; rm -f /data/data/$APP/shared_prefs/lock.xml"
-adb shell am start -W -n "$APP/.ui.MainActivity" >/dev/null
-sleep 8
-adb shell input keyevent HOME
-sleep 2
-# The way the power menu does it. `adb reboot` is more like pulling the battery: Android forgets that the app was ever used.
-adb shell setprop debug.sss.before 1
-timeout 60 adb shell svc power reboot </dev/null
-for _ in $(seq 60); do
-  [ "$(timeout 5 adb shell getprop debug.sss.before 2>/dev/null </dev/null | tr -d '\r')" = 1 ] || break
-  sleep 1
-done
-wait_for_boot
-adb shell setprop debug.sss.restarted 1
-adb logcat >>"$OUT/logcat.txt" 2>/dev/null &
-run setelah-restart "$RUNNER" -e class "$APP.e2e.BackgroundTest#keepsWatchingAfterARestartOfThePhone"
+if part 3; then
+  say "Restart HP, aplikasi tidak dibuka lagi"
+  adb shell "locksettings clear --old 1234; am force-stop $APP; rm -f /data/data/$APP/shared_prefs/lock.xml"
+  adb shell am start -W -n "$APP/.ui.MainActivity" >/dev/null
+  sleep 8
+  adb shell input keyevent HOME
+  sleep 2
+  # The way the power menu does it. `adb reboot` is more like pulling the battery: Android forgets that the app was ever used.
+  adb shell setprop debug.sss.before 1
+  timeout 60 adb shell svc power reboot </dev/null
+  for _ in $(seq 60); do
+    [ "$(timeout 5 adb shell getprop debug.sss.before 2>/dev/null </dev/null | tr -d '\r')" = 1 ] || break
+    sleep 1
+  done
+  wait_for_boot
+  adb shell setprop debug.sss.restarted 1
+  adb logcat >>"$OUT/logcat.txt" 2>/dev/null &
+  run setelah-restart "$RUNNER" -e class "$APP.e2e.BackgroundTest#keepsWatchingAfterARestartOfThePhone"
 
-say "APK rilis untuk HP (ARM), dijalankan lewat penerjemah milik Android"
-adb uninstall "$APP" >/dev/null
-if [ "$API" = 30 ]; then
-  # Its translator crashes by itself on the arithmetic mode of the text recognition: "CHECK failed" in Arm64WriteToFpcr.
-  row "APK ARM" "" "dilewati, penerjemah ARM di emulator Android 11 rusak"
-elif adb install "$APKS/app-release-arm.apk"; then
-  run apk-arm "$RUNNER" -e class "$APP.e2e.SearchTest#findsWhatIsTyped,$APP.e2e.SearchTest#marksTheRightSpotOnTheScreenshot"
-else
-  row "APK ARM" "" "dilewati, emulator ini tidak bisa"
+  say "APK rilis untuk HP (ARM), dijalankan lewat penerjemah milik Android"
+  adb uninstall "$APP" >/dev/null
+  if [ "$API" = 30 ]; then
+    # Its translator crashes by itself on the arithmetic mode of the text recognition: "CHECK failed" in Arm64WriteToFpcr.
+    row "APK ARM" "" "dilewati, penerjemah ARM di emulator Android 11 rusak"
+  elif adb install "$APKS/app-release-arm.apk"; then
+    run apk-arm "$RUNNER" -e class "$APP.e2e.SearchTest#findsWhatIsTyped,$APP.e2e.SearchTest#marksTheRightSpotOnTheScreenshot"
+  else
+    row "APK ARM" "" "dilewati, emulator ini tidak bisa"
+  fi
 fi
 
 say "Mengambil hasil"

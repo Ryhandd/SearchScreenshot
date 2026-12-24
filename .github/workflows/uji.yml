@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  bangun:
-    name: Build dan tes unit
+  periksa:
+    name: Tes unit dan lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -31,6 +31,27 @@ jobs:
 
       - name: Tes unit dan lint
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug --continue --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: laporan-build
+          path: app/build/reports
+          retention-days: 7
+
+  bangun:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Build APK yang sama dengan rilis (ARM saja)
         run: |
@@ -64,21 +85,16 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: laporan-build
-          path: app/build/reports
-          retention-days: 7
-
   emulator:
-    name: Android ${{ matrix.versi }}
+    name: Android ${{ matrix.versi }} (${{ matrix.bagian }}/3)
     needs: bangun
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        versi: [11, 14, 17]
+        bagian: [1, 2, 3]
         include:
           - { versi: 11, api: "30" }
           - { versi: 14, api: "34" }
@@ -98,13 +114,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Jalankan semua tes
-        run: bash e2e/jalankan.sh "${{ matrix.api }}" apk hasil
+        run: bash e2e/jalankan.sh "${{ matrix.api }}" apk hasil "${{ matrix.bagian }}"
 
       - name: Ringkasan
         if: always()
         run: |
           {
-            echo "### Android ${{ matrix.versi }}"
+            echo "### Android ${{ matrix.versi }} (${{ matrix.bagian }}/3)"
             echo
             echo "| API | Bagian | Tes | Hasil |"
             echo "|---|---|---|---|"
@@ -114,6 +130,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: hasil-android-${{ matrix.versi }}
+          name: hasil-android-${{ matrix.versi }}-${{ matrix.bagian }}
           path: hasil
           retention-days: 14
