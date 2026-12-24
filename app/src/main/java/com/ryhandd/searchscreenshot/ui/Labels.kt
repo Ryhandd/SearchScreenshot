@@ -29,9 +29,15 @@ private val MonthName = DateTimeFormatter.ofPattern("MMMM yyyy", Indonesian)
 
 fun number(n: Int): String = NumberFormat.getIntegerInstance(Indonesian).format(n)
 
-/** "8,4 MB", counted the way the settings of the phone do it. */
-fun megabytes(bytes: Long): String =
-    NumberFormat.getNumberInstance(Indonesian).apply { maximumFractionDigits = 1 }.format(bytes / 1_000_000.0) + " MB"
+/** "340 KB", "8,4 MB" or "1,2 GB", counted the way the settings of the phone do it. */
+fun fileSize(bytes: Long): String {
+    fun short(amount: Double) = NumberFormat.getNumberInstance(Indonesian).apply { maximumFractionDigits = 1 }.format(amount)
+    return when {
+        bytes <= 999_000 -> "${(bytes + 999) / 1000} KB"
+        bytes < 999_950_000 -> short(bytes / 1e6) + " MB"
+        else -> short(bytes / 1e9) + " GB"
+    }
+}
 
 private fun local(millis: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
 

@@ -81,7 +81,7 @@ class Touch(
     val picking: Boolean,
     val onTap: (Long) -> Unit,
     val onHold: (Long) -> Unit,
-    @StringRes val hold: Int,
+    @param:StringRes val hold: Int,
 )
 
 @Composable

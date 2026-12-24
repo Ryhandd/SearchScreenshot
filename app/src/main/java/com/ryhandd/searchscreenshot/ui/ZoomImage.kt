@@ -11,7 +11,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -228,13 +230,13 @@ fun ZoomImage(
                 }
             }
             .pointerInput(zoom) {
-                detectTapGestures(
+                detectTaps(
+                    onTap = { point -> if (zoom.ready) tap(zoom.toImage(point)) },
                     onDoubleTap = { point ->
                         val (offset, scale) = zoom.toggled(point)
                         motion?.cancel()
                         motion = scope.launch { glide(offset, scale) }
                     },
-                    onTap = { point -> if (zoom.ready) tap(zoom.toImage(point)) },
                 )
             },
     ) {
@@ -261,6 +263,36 @@ fun ZoomImage(
             drawRect(Color.Black, area.topLeft, area.size)
             // Only here, so that it can be seen on a dark picture. The copy has no such edge.
             drawRect(colors.marker, area.topLeft, area.size, style = Stroke(1.5.dp.toPx()))
+        }
+    }
+}
+
+/**
+ * Tells one tap from two. Compose takes any two quick taps for a double tap, wherever they are, or drops the second one.
+ * Here a double tap has to stay in its place, so whoever quickly taps one line after the other gets both of them.
+ */
+private suspend fun PointerInputScope.detectTaps(onTap: (Offset) -> Unit, onDoubleTap: (Offset) -> Unit) {
+    val reach = 32.dp.toPx()
+    fun samePlace(a: PointerInputChange, b: PointerInputChange) = (a.position - b.position).getDistance() < reach
+    awaitEachGesture {
+        awaitFirstDown().consume()
+        var last = waitForUpOrCancellation()?.apply { consume() } ?: return@awaitEachGesture
+        while (true) {
+            val next = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                var down = awaitFirstDown()
+                // Some screens lose a finger for an instant, which is no second tap.
+                while (samePlace(last, down) && down.uptimeMillis - last.uptimeMillis < viewConfiguration.doubleTapMinTimeMillis) down = awaitFirstDown()
+                down.apply { consume() }
+            }
+            val double = next != null && samePlace(last, next)
+            if (!double) onTap(last.position)
+            if (next == null) return@awaitEachGesture
+            val up = waitForUpOrCancellation()?.apply { consume() }
+            if (double) {
+                if (up != null) onDoubleTap(up.position) else onTap(last.position)
+                return@awaitEachGesture
+            }
+            last = up ?: return@awaitEachGesture
         }
     }
 }

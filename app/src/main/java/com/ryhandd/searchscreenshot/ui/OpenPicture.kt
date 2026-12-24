@@ -171,8 +171,10 @@ fun PictureArea(opened: Opened, marks: List<Mark>, tag: String, @StringRes gone:
                 },
                 onTap = { point ->
                     if (page == null) return@ZoomImage
-                    if (covered == null) page.lineAt(point.x, point.y)?.let { opened.picked = opened.picked.toggled(it) }
-                    else Cover.at(page, point.x, point.y)?.let { opened.covered = covered.toggled(it) }
+                    // As it is now, not as it was last drawn: a quick tap comes sooner than that.
+                    val now = opened.covered
+                    if (now == null) page.lineAt(point.x, point.y)?.let { opened.picked = opened.picked.toggled(it) }
+                    else Cover.at(page, point.x, point.y)?.let { opened.covered = now.toggled(it) }
                 },
                 modifier = Modifier.fillMaxSize().testTag(tag).semantics { contentDescription = about },
             )

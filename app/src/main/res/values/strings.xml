@@ -46,12 +46,12 @@
     <string name="empty_title">Belum ada screenshot</string>
     <string name="empty_body">Screenshot baru otomatis muncul di sini dan langsung bisa dicari.</string>
     <string name="empty_star_title">Belum ada favorit</string>
-    <string name="empty_star_body">Ketuk bintang saat screenshot dibuka, nanti muncul di sini.</string>
+    <string name="empty_star_body">Ketuk bintang saat gambar dibuka, nanti muncul di sini.</string>
     <string name="nothing_title">Tidak ketemu</string>
-    <string name="nothing_body">Tidak ada screenshot yang berisi “%1$s”. Coba kata yang lebih pendek.</string>
+    <string name="nothing_body">Tidak ada yang berisi “%1$s”. Coba kata yang lebih pendek.</string>
     <string name="nothing_body_filtered">“%1$s” tidak ada di jenis atau tanggal yang dipilih.</string>
-    <string name="nothing_filtered">Tidak ada screenshot di jenis atau tanggal yang dipilih.</string>
-    <string name="nothing_still_reading">%1$s screenshot masih dibaca, jadi hasilnya bisa bertambah.</string>
+    <string name="nothing_filtered">Tidak ada gambar di jenis atau tanggal yang dipilih.</string>
+    <string name="nothing_still_reading">%1$s gambar masih dibaca, jadi hasilnya bisa bertambah.</string>
     <string name="clear_filters">Hapus filter</string>
 
     <!-- Earlier searches -->
@@ -64,7 +64,7 @@
     <string name="select_all">Pilih semua</string>
     <string name="select_none">Batal pilih</string>
     <string name="select_close">Selesai memilih</string>
-    <string name="selected">%1$s dipilih</string>
+    <string name="select_count">%1$s dipilih</string>
     <string name="star_remove">Batal favorit</string>
     <string name="too_many_to_share">Paling banyak 500 gambar sekali dibagikan</string>
 
@@ -76,7 +76,7 @@
     <string name="notification_checking_body">Teks yang kurang jelas dan kode QR dicek, %1$s lagi</string>
 
     <!-- Date filter -->
-    <string name="period_title">Tanggal screenshot</string>
+    <string name="period_title">Tanggal</string>
     <string name="period_all">Semua tanggal</string>
     <string name="period_today">Hari ini</string>
     <string name="period_week">7 hari terakhir</string>
@@ -90,7 +90,7 @@
     <!-- One screenshot -->
     <string name="back">Kembali</string>
     <string name="screenshot">Screenshot</string>
-    <string name="screenshot_gone">Screenshot ini sudah tidak ada di HP.</string>
+    <string name="screenshot_gone">Gambar ini sudah tidak ada di HP.</string>
     <string name="open">Buka</string>
     <string name="copy">Salin</string>
     <string name="link">Link</string>
@@ -106,7 +106,7 @@
     <string name="matches">%1$d cocok:</string>
     <string name="previous_match">Kecocokan sebelumnya</string>
     <string name="next_match">Kecocokan berikutnya</string>
-    <string name="links_title">Link di screenshot ini</string>
+    <string name="links_title">Link di gambar ini</string>
     <string name="copied">Teks disalin</string>
     <string name="trashed">Dipindah ke sampah</string>
     <string name="trashed_many">%1$s gambar dipindah ke sampah</string>

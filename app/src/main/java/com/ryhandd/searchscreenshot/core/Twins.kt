@@ -20,12 +20,14 @@ object Twins {
 
     /**
      * What a screenshot shares with its twins: the text below the status bar, or the size of the file if there is hardly any.
+     * It goes from top to bottom, because the OCR hands out the same lines in another order when the status bar looks different.
+     * Letters that it mixes up count as the same one. Two digits never do, or another receipt could be taken for this one.
      * Whether they really are twins is only certain after a look at them, see [same].
      */
     fun key(page: Page, bytes: Long): String {
-        val text = page.lines.filter { it.box.centerY > page.height * STATUS_BAR }
-            .joinToString("") { line -> Norm.fold(line.text).filter(Char::isLetterOrDigit) }
-        return "${page.width}x${page.height}/" + if (text.length >= ENOUGH) text else "$bytes"
+        val text = page.copy(lines = page.lines.filter { it.box.centerY > page.height * STATUS_BAR }).text
+        val look = Norm.shapes(Norm.fold(text).filter(Char::isLetterOrDigit))
+        return "${page.width}x${page.height}/" + if (look.length >= ENOUGH) look else "$bytes"
     }
 
     /** Compares two small grey pictures spot by spot, so one other sticker in a chat is enough to tell them apart. */

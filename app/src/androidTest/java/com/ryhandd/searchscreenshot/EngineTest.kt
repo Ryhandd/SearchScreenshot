@@ -3,6 +3,7 @@ package com.ryhandd.searchscreenshot
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -22,6 +23,7 @@ import com.ryhandd.searchscreenshot.core.Page
 import com.ryhandd.searchscreenshot.core.PageCodec
 import com.ryhandd.searchscreenshot.core.QrContent
 import com.ryhandd.searchscreenshot.core.Query
+import com.ryhandd.searchscreenshot.core.Twins
 import com.ryhandd.searchscreenshot.core.Word
 import com.ryhandd.searchscreenshot.data.Found
 import com.ryhandd.searchscreenshot.data.Pending
@@ -31,12 +33,14 @@ import com.ryhandd.searchscreenshot.scan.Ocr
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -242,6 +246,37 @@ class EngineTest {
             assertCode(WIFI_TEXT, place, page.codes!!.single())
             assertEquals(listOf("Daftar menu bulan ini"), page.lines.map { it.text })
         }
+    }
+
+    // ---- twins ----
+
+    /** With another status bar, the OCR may go through the same lines in another order. */
+    @Test fun twinsHaveTheSameTextWhateverTheStatusBarSays() = runBlocking {
+        suspend fun read(clock: String, battery: String, number: String): Page {
+            val drawing = Drawing(1080, 2400, Color.WHITE, Color.rgb(29, 33, 38))
+            drawing.text(clock, 60f, 66f, 40f)
+            drawing.text(battery, 960f, 64f, 36f)
+            drawing.text("Transfer berhasil", 336f, 423f, 50f)
+            drawing.text("Rp350.000", 324f, 685f, 90f)
+            listOf(
+                "Penerima" to "TOKO LANGKAH", "Catatan" to "sepatu lari putih", "Waktu" to "14.02 WITA",
+                "No. referensi" to number, "Biaya admin" to "Rp0",
+            ).forEachIndexed { i, (label, value) ->
+                drawing.text(label, 104f, 828f + i * 138, 40f)
+                drawing.text(value, 660f, 828f + i * 138, 40f)
+            }
+            drawing.text("Bagikan bukti", 397f, 1650f, 44f)
+            drawing.text("Selesai", 464f, 1826f, 44f)
+            return ocr.read(drawing.save("kembar.png")).page
+        }
+        val first = read("14.02", "82%", "261220140298")
+        Log.i(TAG, "Urutan baris menurut OCR: ${first.lines.map { it.text }}")
+        for ((clock, battery) in listOf("15.07" to "", "9.41" to "7%", "" to "100%")) {
+            val second = read(clock, battery, "261220140298")
+            Log.i(TAG, "Dengan \"$clock\" dan \"$battery\" di atas: ${second.lines.map { it.text }}")
+            assertEquals(Twins.key(first, 1), Twins.key(second, 2))
+        }
+        assertNotEquals(Twins.key(first, 1), Twins.key(read("14.02", "82%", "261220140299"), 1))
     }
 
     // ---- database ----
@@ -464,6 +499,17 @@ class EngineTest {
     }
 
     // ---- promises ----
+
+    /** Libraries bring translations along. One with the name of a text of ours would be shown in its place, without a warning. */
+    @Test fun noLibraryReplacesOurTexts() {
+        fun speaking(language: String) = context.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(language)) })
+        // Nobody translates into Esperanto, so there it is always the text from our own list.
+        val ours = speaking("eo")
+        val shown = speaking("id-ID")
+        val ids = R.string::class.java.fields.map { it.getInt(null) }
+        assertTrue("only ${ids.size} texts", ids.size > 100)
+        for (id in ids) assertEquals(context.resources.getResourceEntryName(id), ours.getString(id), shown.getString(id))
+    }
 
     @Test fun hasNoWayToTheInternet() {
         val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)

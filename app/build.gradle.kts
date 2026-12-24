@@ -68,6 +68,8 @@ android {
         buildConfig = true
     }
     packaging {
+        // Compressed, because everybody downloads the APK as it is. That saves 13 MB, and costs 2 MB more on the phone.
+        jniLibs.useLegacyPackaging = true
         resources.excludes += listOf("META-INF/*.version", "META-INF/**/*.kotlin_builtins", "kotlin/**", "DebugProbesKt.bin")
     }
     dependenciesInfo {

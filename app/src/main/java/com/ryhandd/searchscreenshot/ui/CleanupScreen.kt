@@ -89,10 +89,10 @@ class Cleanup(private val db: ShotDb, private val images: Images) {
     suspend fun findTwins() {
         if (found != null) return
         val groups = withContext(Dispatchers.IO) {
-            val alike = LinkedHashMap<Int, MutableList<Shot>>()
+            val alike = LinkedHashMap<String, MutableList<Shot>>()
             db.eachPage { shot, page ->
                 ensureActive()
-                alike.getOrPut(Twins.key(page, shot.size).hashCode()) { ArrayList(1) } += shot
+                alike.getOrPut(Twins.key(page, shot.size)) { ArrayList(1) } += shot
             }
             alike.values.filter { it.size > 1 }.flatMap { shots -> Twins.groups(shots) { images.look(it.uri) } }
         }
@@ -256,7 +256,7 @@ private fun DeleteBar(chosen: List<Shot>, onDelete: (List<Shot>) -> Unit) {
     Column(Modifier.fillMaxWidth().background(palette.surface).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp)) {
         InkButton(
             if (chosen.isEmpty()) stringResource(R.string.cleanup_pick)
-            else stringResource(R.string.cleanup_delete, number(chosen.size), megabytes(chosen.sumOf { it.size })),
+            else stringResource(R.string.cleanup_delete, number(chosen.size), fileSize(chosen.sumOf { it.size })),
             Modifier.fillMaxWidth().testTag("cleanup_delete"),
             enabled = chosen.isNotEmpty(),
         ) { onDelete(chosen) }

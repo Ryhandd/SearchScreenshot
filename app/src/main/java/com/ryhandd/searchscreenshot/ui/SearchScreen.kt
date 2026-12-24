@@ -330,7 +330,7 @@ private fun SelectionBar(count: Int, onClose: () -> Unit, onAll: () -> Unit) {
             Icon(Icons.Close, stringResource(R.string.select_close), tint = colors.onMarker)
         }
         Text(
-            stringResource(R.string.selected, number(count)),
+            stringResource(R.string.select_count, number(count)),
             Modifier.weight(1f).padding(start = 4.dp).testTag("selected").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.titleMedium,
             color = colors.onMarker,
