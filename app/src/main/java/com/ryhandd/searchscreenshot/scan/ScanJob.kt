@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 /**
  * Reads new screenshots while the app is closed. Android wakes this job when the media store changes,
  * so nothing has to keep running in between and no permanent notification is needed.
+ * A job only gets a few minutes at a time. For more there is [ScanService].
  */
 class ScanJob : JobService() {
 
@@ -26,6 +27,12 @@ class ScanJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as App
+        if (ScanService.isRunning) {
+            // That reads everything by itself. This job would only use up its time by waiting.
+            app.scanner.invalidate()
+            if (params.jobId == WATCH) watch(this) else checkBack(this)
+            return false
+        }
         running[params.jobId] = app.scope.launch {
             try {
                 app.scanner.run()
@@ -54,6 +61,7 @@ class ScanJob : JobService() {
     companion object {
         private const val WATCH = 1
         private const val CATCH_UP = 2
+        private const val QUARTER_HOUR = 15 * 60_000L
 
         /** Wakes up a moment after a new screenshot was saved. Has to be set again after every run and reboot. */
         fun watch(context: Context) {
@@ -66,16 +74,21 @@ class ScanJob : JobService() {
             context.getSystemService(JobScheduler::class.java).schedule(job)
         }
 
-        /** Finishes a large backlog in the background, in as many runs as it takes. */
+        /** Finishes whatever is left in the background, in as many runs as it takes. */
         fun catchUp(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
-            if (scheduler.getPendingJob(CATCH_UP) != null) return
-            val job = JobInfo.Builder(CATCH_UP, ComponentName(context, ScanJob::class.java))
+            if (scheduler.getPendingJob(CATCH_UP) == null) scheduler.schedule(rest(context).build())
+        }
+
+        /** The same, but not before some time has passed. In case Android ends [ScanService] before it is done. */
+        fun checkBack(context: Context) {
+            context.getSystemService(JobScheduler::class.java).schedule(rest(context).setMinimumLatency(QUARTER_HOUR).build())
+        }
+
+        private fun rest(context: Context) =
+            JobInfo.Builder(CATCH_UP, ComponentName(context, ScanJob::class.java))
                 .setRequiresBatteryNotLow(true)
                 .setPersisted(true)
-                .build()
-            scheduler.schedule(job)
-        }
     }
 }
 

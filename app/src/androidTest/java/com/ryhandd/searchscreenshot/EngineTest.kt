@@ -1,6 +1,7 @@
 package com.ryhandd.searchscreenshot
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -12,13 +13,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ryhandd.searchscreenshot.core.Box
 import com.ryhandd.searchscreenshot.core.DateRange
+import com.ryhandd.searchscreenshot.core.Draft
 import com.ryhandd.searchscreenshot.core.Kind
 import com.ryhandd.searchscreenshot.core.Line
 import com.ryhandd.searchscreenshot.core.Matcher
 import com.ryhandd.searchscreenshot.core.Page
+import com.ryhandd.searchscreenshot.core.PageCodec
 import com.ryhandd.searchscreenshot.core.Query
 import com.ryhandd.searchscreenshot.core.Word
 import com.ryhandd.searchscreenshot.data.Found
+import com.ryhandd.searchscreenshot.data.Pending
+import com.ryhandd.searchscreenshot.data.Progress
 import com.ryhandd.searchscreenshot.data.ShotDb
 import com.ryhandd.searchscreenshot.scan.Ocr
 import java.io.File
@@ -70,6 +75,16 @@ class EngineTest {
         }
     }
 
+    /** The page as it ends up in the index: read thoroughly at once, and read quickly first and checked later. */
+    private suspend fun bothWays(uri: Uri): List<Page> {
+        val draft = ocr.read(uri, thorough = false)
+        val checked = ocr.check(uri, draft)
+        assertTrue("nothing was left to check", draft.doubtful.isNotEmpty())
+        assertEquals(emptyList<Int>(), checked.doubtful)
+        assertEquals("a check only changes what a line says", draft.page.lines.size, checked.page.lines.size)
+        return listOf(ocr.read(uri).page, checked.page)
+    }
+
     /** Left and right have to fit to the letter. Above and below there is only empty space. */
     private fun assertNear(expected: Box, actual: Box) {
         val beside = maxOf(abs(expected.left - actual.left), abs(expected.right - actual.right))
@@ -84,7 +99,7 @@ class EngineTest {
         drawing.text("Rp350.000", 90f, 460f, 90f)
         drawing.text(note, 90f, 700f, 46f)
         val expected = drawing.boxOf(note, "sepatu", 90f, 700f, 46f)
-        val page = ocr.read(drawing.save("terang.png"))
+        val page = ocr.read(drawing.save("terang.png")).page
 
         assertEquals(1080 to 1600, page.width to page.height)
         assertTrue(page.text, "Transfer berhasil" in page.text)
@@ -99,7 +114,7 @@ class EngineTest {
         val drawing = Drawing(1080, 900, Color.rgb(15, 20, 24), Color.rgb(230, 235, 239))
         drawing.text(line, 70f, 420f, 46f)
         val expected = drawing.boxOf(line, "sepatu", 70f, 420f, 46f)
-        val page = ocr.read(drawing.save("gelap.png"))
+        val page = ocr.read(drawing.save("gelap.png")).page
         assertNear(expected, Matcher.find(page, Query.parse("sepatu")).single())
     }
 
@@ -109,14 +124,18 @@ class EngineTest {
         val count = 145
         val drawing = Drawing(1080, 12_000, Color.WHITE, Color.BLACK)
         for (i in 0 until count) drawing.text("Baris nomor ${first + i} sudah dibaca", 80f, 100f + i * 82f, 44f)
-        val page = ocr.read(drawing.save("panjang.png"))
+        // In the first strip, in the middle and in the last one.
+        for (i in listOf(3, 70, 140)) drawing.text("wa.me/628123456783", 760f, 100f + i * 82f, 28f)
 
-        assertEquals(12_000, page.height)
-        val texts = page.lines.map { it.text }
-        val wrong = (0 until count).filter { i -> texts.count { "nomor ${first + i} sudah" in it } != 1 }
-        assertTrue("lines that are not there exactly once: ${wrong.map { it + first }}", wrong.isEmpty())
-        val last = Matcher.find(page, Query.parse("${first + count - 1}")).single()
-        assertTrue("$last", abs(last.bottom - (100 + (count - 1) * 82)) < 30)
+        for (page in bothWays(drawing.save("panjang.png"))) {
+            assertEquals(12_000, page.height)
+            val texts = page.lines.map { it.text }
+            val wrong = (0 until count).filter { i -> texts.count { "nomor ${first + i} sudah" in it } != 1 }
+            assertTrue("lines that are not there exactly once: ${wrong.map { it + first }}", wrong.isEmpty())
+            assertEquals(page.text, 3, texts.count { "wa.me/628123456783" in it })
+            val last = Matcher.find(page, Query.parse("${first + count - 1}")).single()
+            assertTrue("$last", abs(last.bottom - (100 + (count - 1) * 82)) < 30)
+        }
     }
 
     /** Read only once, some of these came out as "examnple.com", "VWITA", "3kVWmNz9" or "wa.me/6281 23456789". */
@@ -144,7 +163,7 @@ class EngineTest {
             dark to Drawing(1080, 900, Color.rgb(17, 27, 33), Color.rgb(233, 237, 239)),
         )) {
             lines.forEachIndexed { i, (size, text) -> drawing.text(text, 60f, 120f + i * 110, size) }
-            assertEquals(lines.joinToString("\n") { it.second }, ocr.read(drawing.save("huruf.png")).text)
+            for (page in bothWays(drawing.save("huruf.png"))) assertEquals(lines.joinToString("\n") { it.second }, page.text)
         }
     }
 
@@ -154,13 +173,13 @@ class EngineTest {
         val sizes = listOf(24f, 33f, 44f)
         val drawing = Drawing(1080, 1500, Color.WHITE, Color.rgb(29, 33, 38))
         lines.flatMap { line -> sizes.map { line to it } }.forEachIndexed { i, (text, size) -> drawing.text(text, 60f, 100f + i * 92, size) }
-        val page = ocr.read(drawing.save("huruf-depan.png"))
-        for (word in listOf("ibu", "otp", "iwan", "ida", "isi", "itu", "irma", "ika", "obat"))
-            assertEquals("$word in\n${page.text}", sizes.size, Matcher.find(page, Query.parse(word)).size)
+        for (page in bothWays(drawing.save("huruf-depan.png")))
+            for (word in listOf("ibu", "otp", "iwan", "ida", "isi", "itu", "irma", "ika", "obat"))
+                assertEquals("$word in\n${page.text}", sizes.size, Matcher.find(page, Query.parse(word)).size)
     }
 
     @Test fun imageWithoutTextGivesAnEmptyPage() = runBlocking {
-        val page = ocr.read(Drawing(1080, 1200, Color.rgb(159, 198, 230), Color.BLACK).save("polos.png"))
+        val page = ocr.read(Drawing(1080, 1200, Color.rgb(159, 198, 230), Color.BLACK).save("polos.png")).page
         assertEquals(emptyList<Line>(), page.lines)
         assertEquals("", page.text)
     }
@@ -177,16 +196,18 @@ class EngineTest {
     private fun found(id: Long, taken: Long = id * 1000, modified: Long = 1) =
         Found(id, "Screenshot_$id.png", taken, modified, 1000, 1080, 2400)
 
+    private fun ShotDb.save(id: Long, page: Page, vararg doubtful: Int) = save(Pending(id, 1, null), Draft(page, doubtful.toList()))
+
     private fun ShotDb.ids(text: String, range: DateRange? = null) = search(Query.parse(text), range).map { it.id }
 
     @Test fun databaseFollowsThePhone() = ShotDb(context, null).use { db ->
         assertTrue(db.sync(listOf(found(1), found(2), found(3))))
         assertFalse("nothing changed", db.sync(listOf(found(1), found(2), found(3))))
-        assertEquals("newest first", 3L, db.nextWaiting())
+        assertEquals("newest first", 3L, db.next()?.id)
 
         db.save(3, page("Transfer berhasil", "Rp350.000", "No. referensi 123", "Penerima Budi"))
         db.save(2, page("Oke, sepatu lamanya jangan dibuang"))
-        assertEquals(3 to 2, db.progress())
+        assertEquals(Progress(total = 3, done = 2, drafts = 0), db.progress())
         assertEquals(listOf(2L), db.ids("sepatu"))
         assertEquals("numbers without dots", listOf(3L), db.ids("350000"))
         assertEquals("every word has to be there", emptyList<Long>(), db.ids("sepatu budi"))
@@ -205,18 +226,88 @@ class EngineTest {
         assertEquals("saving a deleted one does nothing", emptyList<Long>(), db.ids("terlambat"))
 
         db.remove(listOf(1, 2))
-        assertEquals(0 to 0, db.progress())
+        assertEquals(Progress(0, 0, 0), db.progress())
     }
 
     @Test fun brokenImageDoesNotBlockTheRest() = ShotDb(context, null).use { db ->
         db.sync(listOf(found(1), found(2)))
         db.fail(2)
-        assertEquals("the healthy one goes first now", 1L, db.nextWaiting())
+        assertEquals("the healthy one goes first now", 1L, db.next()?.id)
         db.save(1, page("aman"))
         db.fail(2)
         db.fail(2)
-        assertNull("given up after three tries", db.nextWaiting())
-        assertEquals(2 to 2, db.progress())
+        assertNull("given up after three tries", db.next())
+        assertEquals(Progress(total = 2, done = 2, drafts = 0), db.progress())
+    }
+
+    @Test fun draftsCanBeSearchedAndAreCheckedWhenEverythingIsRead() = ShotDb(context, null).use { db ->
+        val draft = page("Kode OTP 112233", "dari lbu Rahma")
+        db.sync(listOf(found(1), found(2), found(3)))
+        db.save(3, draft, 1)
+        assertEquals(Progress(total = 3, done = 1, drafts = 1), db.progress())
+        assertEquals(listOf(3L), db.ids("otp"))
+        assertEquals("unread ones go first", 2L, db.next()!!.id)
+        assertEquals("somebody else is reading that one", 1L, db.next(busy = listOf(2))!!.id)
+        assertEquals("somebody is looking at it", 3L, db.next(wanted = 3)!!.id)
+        db.save(2, page("aman"))
+        db.save(1, page("aman"))
+
+        val next = db.next()!!
+        assertEquals(3L to Draft(draft, listOf(1)), next.id to next.draft)
+        db.save(next, Draft(page("Kode OTP 112233", "dari Ibu Rahma")))
+        assertEquals(Progress(total = 3, done = 3, drafts = 0), db.progress())
+        assertEquals(listOf(3L), db.ids("ibu"))
+        assertNull(db.next())
+    }
+
+    @Test fun draftThatCannotBeCheckedKeepsItsText() = ShotDb(context, null).use { db ->
+        db.sync(listOf(found(1)))
+        db.save(1, page("masih ketemu"), 0)
+        repeat(3) { db.fail(1) }
+        assertNull(db.next())
+        assertEquals(listOf(1L), db.ids("ketemu"))
+        assertEquals(Progress(total = 1, done = 1, drafts = 0), db.progress())
+    }
+
+    @Test fun changedImageIsNotMixedUpWithItsOldDraft() = ShotDb(context, null).use { db ->
+        db.sync(listOf(found(1)))
+        db.save(1, page("yang lama"), 0)
+        val old = db.next()!!
+        db.sync(listOf(found(1, modified = 2)))
+        db.save(old, Draft(page("yang lama")))
+        assertEquals("the check of the old image came too late", emptyList<Long>(), db.ids("lama"))
+        assertNull("read from the start", db.next()!!.draft)
+    }
+
+    /** What version 1.0.0 left on the phone. After the update nothing may be gone or read again. */
+    @Test fun updateKeepsWhatWasReadBefore() {
+        context.deleteDatabase(OLD)
+        context.openOrCreateDatabase(OLD, Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL(
+                """CREATE TABLE shot(
+                    id INTEGER PRIMARY KEY, name TEXT NOT NULL, taken INTEGER NOT NULL, modified INTEGER NOT NULL,
+                    size INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+                    state INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0,
+                    kinds INTEGER NOT NULL DEFAULT 0)""",
+            )
+            db.execSQL("CREATE INDEX shot_taken ON shot(taken)")
+            db.execSQL("CREATE INDEX shot_state ON shot(state)")
+            db.execSQL("CREATE TABLE content(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, search TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE page(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, data BLOB NOT NULL)")
+            for (id in 1..2) db.execSQL("INSERT INTO shot(id,name,taken,modified,size,width,height,state) VALUES($id,'a.png',$id,1,1,1080,2400,${2 - id})")
+            db.execSQL("INSERT INTO content VALUES(1,'sepatu lama')")
+            db.execSQL("INSERT INTO page VALUES(1,?)", arrayOf(PageCodec.encode(page("Sepatu lama"))))
+            db.version = 1
+        }
+        ShotDb(context, OLD).use { db ->
+            assertEquals(Progress(total = 2, done = 1, drafts = 0), db.progress())
+            assertEquals(listOf(1L), db.ids("sepatu"))
+            assertEquals("Sepatu lama", db.page(1)!!.text)
+            assertEquals("only the unread one is left", 2L, db.next()!!.id)
+            db.save(2, page("baru"), 0)
+            assertEquals(Progress(total = 2, done = 2, drafts = 1), db.progress())
+        }
+        context.deleteDatabase(OLD)
     }
 
     @Test fun dateFilterIncludesBothDays() = ShotDb(context, null).use { db ->
@@ -271,6 +362,7 @@ class EngineTest {
     private companion object {
         const val TAG = "SSS-UJI"
         const val BIG = "besar.db"
+        const val OLD = "lama.db"
         val SYLLABLES = listOf("ka", "ri", "mu", "so", "ten", "da", "gi", "ber", "la", "nu", "pe", "jo", "sa", "tik", "wa", "ro", "ma", "ni", "be", "ku")
     }
 }

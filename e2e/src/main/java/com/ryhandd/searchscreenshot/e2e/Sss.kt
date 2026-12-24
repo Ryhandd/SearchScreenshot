@@ -16,7 +16,6 @@ object Sss {
     private const val DATA = "/data/data/$ID"
 
     private val device get() = Phone.device
-    private val everything = "${Sample.entries.size} screenshot"
 
     // ---- starting and stopping ----
 
@@ -74,10 +73,10 @@ object Sss {
         )
     }
 
-    /** All samples are listed and the progress bar is gone, twice in a row. */
-    fun waitUntilRead() {
+    /** All screenshots are listed and the progress bar is gone, twice in a row. */
+    fun waitUntilRead(count: Int = Sample.entries.size) {
         fun check() {
-            assertEquals(everything, words("summary"))
+            assertEquals("$count screenshot", words("summary"))
             assertFalse("still reading", has("progress"))
         }
         eventually(300) {

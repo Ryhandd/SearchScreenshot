@@ -303,16 +303,22 @@ private fun PartialAccess(onMoreAccess: () -> Unit) {
 private fun ScanProgress(scan: Scanner.State) {
     if (!scan.running || scan.total == 0) return
     val colors = palette
+    val reading = scan.done < scan.total
+    val finished = if (reading) scan.done else scan.total - scan.drafts
     Column(Modifier.fillMaxWidth().padding(start = Side, end = Side, bottom = 10.dp).testTag("progress")) {
         Text(
-            stringResource(R.string.scan_progress, number(scan.done), number(scan.total)),
+            if (reading) stringResource(R.string.scan_progress, number(scan.done), number(scan.total))
+            else stringResource(R.string.scan_checking, number(scan.drafts)),
             style = MaterialTheme.typography.bodySmall,
             color = colors.ink,
         )
+        if (scan.isLong) {
+            Text(stringResource(R.string.scan_leave), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        }
         Spacer(Modifier.height(6.dp))
         Canvas(Modifier.fillMaxWidth().height(4.dp)) {
             drawRect(colors.line)
-            drawRect(colors.marker, size = Size(size.width * scan.done / scan.total, size.height))
+            drawRect(colors.marker, size = Size(size.width * finished / scan.total, size.height))
         }
     }
 }
@@ -463,7 +469,7 @@ private fun NothingFound(everything: Boolean, typed: String, filtered: Boolean, 
         Text(stringResource(title), style = MaterialTheme.typography.headlineSmall, color = palette.ink)
         Spacer(Modifier.height(8.dp))
         Text(body, style = MaterialTheme.typography.bodyLarge, color = palette.muted)
-        if (scan.running) {
+        if (scan.running && scan.done < scan.total) {
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.nothing_still_reading, number(scan.total - scan.done)),

@@ -34,6 +34,8 @@
     <string name="count_found">%1$s screenshot cocok</string>
     <string name="more_matches">" (%1$d cocok)"</string>
     <string name="scan_progress">Membaca teks, %1$s dari %2$s selesai</string>
+    <string name="scan_checking">Semua sudah bisa dicari. Teks yang kurang jelas dibaca ulang, %1$s lagi.</string>
+    <string name="scan_leave">Boleh ditinggal, membacanya tetap jalan.</string>
     <string name="partial_access">Hanya sebagian foto yang boleh dibaca.</string>
     <string name="partial_access_button">Ubah</string>
     <string name="screenshot_about">Screenshot %1$s, %2$s</string>
@@ -45,6 +47,13 @@
     <string name="nothing_filtered">Tidak ada screenshot di jenis atau tanggal yang dipilih.</string>
     <string name="nothing_still_reading">%1$s screenshot masih dibaca, jadi hasilnya bisa bertambah.</string>
     <string name="clear_filters">Hapus filter</string>
+
+    <!-- Notification while a long scan is running -->
+    <string name="notification_channel">Membaca screenshot</string>
+    <string name="notification_reading">Membaca teks di screenshot</string>
+    <string name="notification_reading_body">%1$s dari %2$s selesai</string>
+    <string name="notification_checking">Semua screenshot sudah bisa dicari</string>
+    <string name="notification_checking_body">Teks yang kurang jelas dibaca ulang, %1$s lagi</string>
 
     <!-- Date filter -->
     <string name="period_title">Tanggal screenshot</string>

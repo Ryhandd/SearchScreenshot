@@ -3,6 +3,19 @@
 Semua perubahan penting pada SearchScreenshot dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), versi mengikuti [SemVer](https://semver.org/lang/id/).
 
+## [1.1.0] - 2026-12-24
+
+### Baru
+- **Membaca screenshot lama bisa ditinggal.** Kalau yang harus dibaca banyak, pekerjaannya jalan terus walau aplikasinya ditutup atau layarnya mati. Progresnya terlihat di notifikasi, yang hilang sendiri setelah selesai.
+
+### Lebih cepat
+- Semua screenshot dibaca sekali dulu supaya secepatnya bisa dicari. Teks yang kurang jelas dibaca ulang sesudahnya, jadi hasil akhirnya tetap seteliti versi 1.0.0.
+- Screenshot yang sedang dibuka didahulukan, jadi teksnya tidak perlu menunggu giliran.
+
+### Catatan
+- Izin baru: notifikasi (boleh ditolak), layanan latar depan, dan mencegah prosesor tidur selama membaca. Izin internet tetap tidak ada.
+- Database versi 1.0.0 tetap dipakai. Screenshot yang sudah terbaca tidak dibaca dari awal lagi.
+
 ## [1.0.0] - 2026-12-24
 
 Rilis pertama.

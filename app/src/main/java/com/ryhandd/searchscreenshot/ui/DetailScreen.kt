@@ -82,8 +82,8 @@ fun DetailScreen(vm: MainViewModel, id: Long, actions: DetailActions) {
         picture = vm.images.open(id)
         gone = picture == null
     }
-    // A screenshot opened before it was read gets its text as soon as the scan reaches it.
-    LaunchedEffect(id, scan.version) { if (page == null) page = vm.page(id) }
+    // A screenshot opened before it was read gets its text as soon as the scan is done with it, and once more after a check.
+    LaunchedEffect(id, scan.version) { vm.page(id)?.let { page = it } }
 
     val marks = remember(page, picture, query) {
         val p = page
@@ -91,7 +91,9 @@ fun DetailScreen(vm: MainViewModel, id: Long, actions: DetailActions) {
         if (p == null || image == null) emptyList() else Matcher.find(p, query).map(image::mark)
     }
     val links = remember(page) { page?.let(Links::find).orEmpty() }
-    var current by remember(id, query) { mutableIntStateOf(0) }
+    var jumpedTo by remember(id, query) { mutableIntStateOf(0) }
+    // After a check there may be fewer matches than before.
+    val current = jumpedTo.coerceAtMost(maxOf(marks.lastIndex, 0))
     var picked by remember(id) { mutableStateOf(emptySet<Int>()) }
 
     Column(
@@ -135,7 +137,7 @@ fun DetailScreen(vm: MainViewModel, id: Long, actions: DetailActions) {
                 .navigationBarsPadding()
                 .padding(start = 18.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         ) {
-            Status(page, typed.trim(), marks.size, current, picked.size, onJump = { current = it }, onUnpick = { picked = emptySet() })
+            Status(page, typed.trim(), marks.size, current, picked.size, onJump = { jumpedTo = it }, onUnpick = { picked = emptySet() })
             val text = page?.let { p -> if (picked.isEmpty()) p.text else p.copy(lines = picked.sorted().map(p.lines::get)).text }.orEmpty()
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Action(Icons.Copy, stringResource(if (picked.isEmpty()) R.string.copy_all else R.string.copy_picked), "copy", text.isNotEmpty()) {

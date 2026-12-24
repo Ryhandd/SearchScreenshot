@@ -106,7 +106,7 @@ adb logcat -T 1 -s SSS-JARI:I 2>/dev/null | while read -r line; do
 done &
 
 RUNNER="$APP.e2e/androidx.test.runner.AndroidJUnitRunner"
-for class in FirstStartTest SearchTest FilterTest DetailTest BackgroundTest LockTest LooksTest; do
+for class in FirstStartTest SearchTest FilterTest DetailTest BackgroundTest LongScanTest LockTest LooksTest; do
   run "$class" "$RUNNER" -e class "$APP.e2e.$class"
 done
 

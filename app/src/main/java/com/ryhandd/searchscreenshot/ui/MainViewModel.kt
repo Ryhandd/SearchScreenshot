@@ -1,6 +1,9 @@
 package com.ryhandd.searchscreenshot.ui
 
 import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -46,6 +49,9 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     val lock get() = app.lock
     val scan get() = app.scanner.state
 
+    /** True while there is more to read than anyone would wait for. */
+    val longScan: Flow<Boolean> = scan.map { it.isLong }.distinctUntilChanged()
+
     /** Text in the search field. */
     val text: StateFlow<String> = saved.getStateFlow(TEXT, "")
 
@@ -65,6 +71,10 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     private val indexVersion: Flow<Int> = scan.map { it.version }.distinctUntilChanged().conflate().transform {
         emit(it)
         delay(800)
+    }
+
+    init {
+        app.scanner.prefer(opened.value)
     }
 
     /** Null until the first answer is there. */
@@ -98,12 +108,21 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
 
     fun open(id: Long?) {
         saved[OPENED] = id
+        app.scanner.prefer(id)
     }
 
     /** Called whenever the app comes to the front, because access can change in the phone's settings. */
     fun refreshAccess() {
         _access.value = app.media.access
         if (_access.value != Access.NONE) app.startScanning()
+    }
+
+    /** The notification only shows how far a long scan is, so asking for it once is enough. */
+    fun mayAskForNotifications(): Boolean {
+        val asked = app.getSharedPreferences("asked", Context.MODE_PRIVATE)
+        if (asked.getBoolean(NOTIFICATIONS, false) || app.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return false
+        asked.edit { putBoolean(NOTIFICATIONS, true) }
+        return true
     }
 
     suspend fun page(id: Long) = withContext(Dispatchers.IO) { app.db.page(id) }
@@ -125,5 +144,6 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     private companion object {
         const val TEXT = "text"
         const val OPENED = "opened"
+        const val NOTIFICATIONS = "notifications"
     }
 }

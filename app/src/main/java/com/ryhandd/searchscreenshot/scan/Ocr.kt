@@ -7,17 +7,24 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Process
+import android.util.Size
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.ryhandd.searchscreenshot.core.Box
+import com.ryhandd.searchscreenshot.core.Draft
 import com.ryhandd.searchscreenshot.core.Line
 import com.ryhandd.searchscreenshot.core.Page
 import com.ryhandd.searchscreenshot.core.Reading
 import com.ryhandd.searchscreenshot.core.Snap
 import com.ryhandd.searchscreenshot.core.Word
 import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -25,71 +32,113 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** Reads text from images with the model that ships inside the app, so no connection is ever needed. */
-class Ocr(private val context: Context) {
+/**
+ * Reads text from images with the model that ships inside the app, so no connection is ever needed.
+ * It takes one image at a time. Reading several at once needs several of these.
+ */
+class Ocr(private val context: Context) : AutoCloseable {
 
-    private val client by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    /** ML Kit shares one model between clients with equal options. Only a thread of their own makes them independent. */
+    private val options by lazy {
+        val thread = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
+            Thread({
+                Process.setThreadPriority(BEHIND_THE_SCREEN)
+                work.run()
+            }, "ocr")
+        }
+        thread.allowCoreThreadTimeOut(true)
+        TextRecognizerOptions.Builder().setExecutor(thread).build()
+    }
+    private var client: TextRecognizer? = null
 
-    suspend fun read(uri: Uri): Page {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-        return if (bounds.outHeight > WHOLE_LIMIT) readInTiles(uri) else readWhole(uri)
+    /** Gives the memory for the model back. The next image loads it again. */
+    override fun close() {
+        client?.close()
+        client = null
     }
 
-    private suspend fun readWhole(uri: Uri): Page {
-        val bitmap = open(uri).use { BitmapFactory.decodeStream(it) } ?: throw IOException("Cannot decode $uri")
-        return try {
-            Page(bitmap.width, bitmap.height, recognise(bitmap))
-        } finally {
-            bitmap.recycle()
+    /** Reads an image. Unless it has to be [thorough], doubtful lines are only pointed out, which saves about half of the time. */
+    suspend fun read(uri: Uri, thorough: Boolean = true): Draft {
+        val lines = ArrayList<Line>()
+        val doubtful = ArrayList<Int>()
+        val size = eachStrip(uri) { bitmap, top, rows ->
+            for (found in detect(bitmap)) {
+                if (found.line.box.centerY + top !in rows) continue
+                if (!found.sure && !thorough) doubtful += lines.size
+                lines += snapped(if (found.sure || !thorough) found.line else settled(found.line, bitmap), bitmap).down(top)
+            }
         }
+        return Draft(Page(size.width, size.height, lines), doubtful)
+    }
+
+    /** Checks the doubtful lines of a [draft] of the same image. */
+    suspend fun check(uri: Uri, draft: Draft): Draft {
+        val before = draft.page.lines
+        val lines = before.toMutableList()
+        eachStrip(uri, { rows -> draft.doubtful.any { before[it].box.centerY in rows } }) { bitmap, top, rows ->
+            for (i in draft.doubtful) {
+                if (before[i].box.centerY in rows) lines[i] = snapped(settled(before[i].down(-top), bitmap), bitmap).down(top)
+            }
+        }
+        return Draft(draft.page.copy(lines = lines))
     }
 
     /**
-     * Scrolling screenshots can be tens of thousands of pixels tall and would not fit in memory.
-     * They are read in overlapping strips; a line in the overlap belongs to the strip whose half it is in.
+     * Opens an image and calls [block] with it, and with the rows whose lines belong to that part of it.
+     * Scrolling screenshots can be tens of thousands of pixels tall and would not fit in memory. They come in overlapping
+     * strips: a line in the overlap belongs to the strip whose half it is in. Strips that are not [needed] are left out.
      */
-    private suspend fun readInTiles(uri: Uri): Page {
+    private suspend fun eachStrip(
+        uri: Uri,
+        needed: (IntRange) -> Boolean = { true },
+        block: suspend (bitmap: Bitmap, top: Int, rows: IntRange) -> Unit,
+    ): Size {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outHeight <= WHOLE_LIMIT) {
+            val bitmap = open(uri).use { BitmapFactory.decodeStream(it) } ?: throw IOException("Cannot decode $uri")
+            val size = Size(bitmap.width, bitmap.height)
+            try {
+                block(bitmap, 0, Int.MIN_VALUE..<Int.MAX_VALUE)
+            } finally {
+                bitmap.recycle()
+            }
+            return size
+        }
         val decoder = open(uri).use { stream ->
             @Suppress("DEPRECATION")
             BitmapRegionDecoder.newInstance(stream, false)
         } ?: throw IOException("Cannot decode $uri")
         try {
-            val lines = ArrayList<Line>()
             var top = 0
             while (true) {
                 val bottom = minOf(top + TILE, decoder.height)
-                val first = top == 0
                 val last = bottom == decoder.height
-                val from = if (first) Int.MIN_VALUE else top + OVERLAP / 2
-                val until = if (last) Int.MAX_VALUE else bottom - OVERLAP / 2
-                val bitmap = decoder.decodeRegion(Rect(0, top, decoder.width, bottom), BitmapFactory.Options())
-                try {
-                    recognise(bitmap)
-                        .map { line -> Line(line.words.map { it.copy(box = it.box.offset(0, top)) }) }
-                        .filterTo(lines) { it.box.centerY in from..<until }
-                } finally {
-                    bitmap.recycle()
+                val rows = (if (top == 0) Int.MIN_VALUE else top + OVERLAP / 2)..<(if (last) Int.MAX_VALUE else bottom - OVERLAP / 2)
+                if (needed(rows)) {
+                    val bitmap = decoder.decodeRegion(Rect(0, top, decoder.width, bottom), BitmapFactory.Options())
+                    try {
+                        block(bitmap, top, rows)
+                    } finally {
+                        bitmap.recycle()
+                    }
                 }
-                if (last) break
+                if (last) return Size(decoder.width, decoder.height)
                 top += TILE - OVERLAP
             }
-            return Page(decoder.width, decoder.height, lines)
         } finally {
             decoder.recycle()
         }
     }
 
-    private suspend fun recognise(bitmap: Bitmap): List<Line> =
-        detect(bitmap).map { snapped(if (it.sure) it.line else settled(it.line, bitmap), bitmap) }
-
     private class Found(val line: Line, val sure: Boolean)
 
     private suspend fun detect(bitmap: Bitmap): List<Found> {
         currentCoroutineContext().ensureActive()
+        val reader = client ?: TextRecognition.getClient(options).also { client = it }
         // Cannot be cancelled half way: the bitmap must not be recycled while it is still being read.
         val result = suspendCoroutine<Text> { waiting ->
-            client.process(InputImage.fromBitmap(bitmap, 0))
+            reader.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { waiting.resume(it) }
                 .addOnFailureListener { waiting.resumeWithException(it) }
         }
@@ -160,6 +209,9 @@ class Ocr(private val context: Context) {
         const val WHOLE_LIMIT = 4096
         const val TILE = 2400
         const val OVERLAP = 240
+
+        /** Reading takes all the processor time it can get. This way whatever is on the screen still goes first. */
+        const val BEHIND_THE_SCREEN = 5 * Process.THREAD_PRIORITY_LESS_FAVORABLE
 
         /** Measured on 2,400 words: every misread line has a letter below this. Many correct ones do too, which only costs time. */
         const val SURE = 0.72f

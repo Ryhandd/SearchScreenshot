@@ -71,7 +71,11 @@ object Phone {
         device.waitForIdle()
     }
 
-    /** Presses a button of the photo permission window: `allow` also stands for "allow all". */
+    fun waitForPermissionWindow() = eventually(20) {
+        assertTrue("Android did not ask for a permission", device.hasObject(By.res(Pattern.compile(".*:id/permission_message"))))
+    }
+
+    /** Presses a button of a permission window: `allow` also stands for "allow all". */
     fun permission(allow: Boolean) {
         val id = if (allow) "permission_allow(_all)?_button" else "permission_deny(_and_dont_ask_again)?_button"
         press(By.res(Pattern.compile(".*:id/$id")), "The permission window has no button $id")

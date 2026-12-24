@@ -55,7 +55,7 @@ enum class Sample(
         assertEquals("$fileName was not deleted", 1, gone)
     }
 
-    private fun save() {
+    private fun save(fileName: String = this.fileName) {
         val resolver = Phone.context.contentResolver
         val row = ContentValues().apply {
             put(Media.DISPLAY_NAME, fileName)
@@ -69,12 +69,29 @@ enum class Sample(
     }
 
     companion object {
+        /** So many that reading them takes a few minutes. */
+        const val MANY = 100
+
         /** Makes sure that exactly these images are on the phone. Does nothing when they already are. */
-        fun install() {
-            if (onThePhone() == entries.map { it.fileName }.sorted()) return
+        fun install() = install(entries.map { it.fileName to it })
+
+        /** What piles up on a phone over the months: copies of the smaller samples, one per minute. */
+        fun installMany() {
+            val small = entries - TERMS - PICTURE
+            install(
+                List(MANY) { i ->
+                    val sample = small[i % small.size]
+                    "Screenshot_${LocalDate.of(2025, 3, 1).atTime(8, 0).plusMinutes(i.toLong()).stamp("yyyyMMdd-HHmmss")}.${sample.file.substringAfter('.')}" to sample
+                },
+            )
+        }
+
+        private fun install(files: List<Pair<String, Sample>>) {
+            val names = files.map { it.first }.sorted()
+            if (onThePhone() == names) return
             Phone.sh("content delete --uri content://media/external/images/media")
-            entries.forEach { it.save() }
-            assertEquals(entries.map { it.fileName }.sorted(), onThePhone())
+            for ((name, sample) in files) sample.save(name)
+            assertEquals(names, onThePhone())
         }
 
         private fun onThePhone(): List<String> =

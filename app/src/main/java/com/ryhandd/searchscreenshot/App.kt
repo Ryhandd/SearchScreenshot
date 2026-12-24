@@ -1,5 +1,6 @@
 package com.ryhandd.searchscreenshot
 
+import android.app.ActivityManager
 import android.app.Application
 import android.database.ContentObserver
 import android.os.Handler
@@ -29,7 +30,7 @@ class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + failures)
     val media by lazy { MediaScreens(this) }
     val db by lazy { ShotDb(this) }
-    val scanner by lazy { Scanner(media, db, Ocr(this)) }
+    val scanner by lazy { Scanner(media, db, List(readers()) { Ocr(this) }) }
     val lock by lazy { AppLock(this) }
 
     private var scan: Job? = null
@@ -41,6 +42,10 @@ class App : Application() {
         }
         contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer)
     }
+
+    /** How many screenshots to read at once. One reader keeps four cores busy, so a second one needs more than that. */
+    private fun readers(): Int =
+        if (Runtime.getRuntime().availableProcessors() < 6 || getSystemService(ActivityManager::class.java).isLowRamDevice) 1 else 2
 
     /** Starts reading, or tells the run in progress to look for new screenshots first. */
     fun scanSoon() {

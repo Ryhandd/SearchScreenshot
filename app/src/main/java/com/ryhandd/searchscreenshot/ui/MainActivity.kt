@@ -1,5 +1,6 @@
 package com.ryhandd.searchscreenshot.ui
 
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
@@ -23,6 +24,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
@@ -61,12 +63,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.ryhandd.searchscreenshot.R
 import com.ryhandd.searchscreenshot.core.Period
 import com.ryhandd.searchscreenshot.data.MediaScreens.Access
 import com.ryhandd.searchscreenshot.data.Shot
+import com.ryhandd.searchscreenshot.scan.ScanService
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -83,6 +88,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { vm.lock.enabled.collect { hideFromRecents(it) } }
+        lifecycleScope.launch {
+            // Android only lets it start while the app is visible.
+            repeatOnLifecycle(Lifecycle.State.STARTED) { vm.longScan.collect { if (it) ScanService.start(this@MainActivity) } }
+        }
         setContent { AppTheme { Root(this, vm) } }
     }
 
@@ -162,6 +171,12 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
     }
     fun openPhoneSettings() {
         activity.start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
+    }
+
+    val longScan by vm.longScan.collectAsStateWithLifecycle(false)
+    val notifications = rememberLauncherForActivityResult(RequestPermission()) { }
+    LaunchedEffect(longScan, locked) {
+        if (Build.VERSION.SDK_INT >= 33 && longScan && !locked && vm.mayAskForNotifications()) notifications.launch(POST_NOTIFICATIONS)
     }
 
     // ---- trash ----

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon for the status bar: one colour, and without the margin that launchers need. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.42"
+        android:scaleY="0.42"
+        android:translateX="-10.68"
+        android:translateY="-10.68">
+        <path
+            android:pathData="M38,41.5V40A8,8 0,0 1,46 32H47M61,32H62A8,8 0,0 1,70 40V41.5M70,66.5V68A8,8 0,0 1,62 76H61M47,76H46A8,8 0,0 1,38 68V66.5"
+            android:strokeWidth="5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M33,47H79L75,61H29ZM41,51.5H52A2.5,2.5 0,0 1,52 56.5H41A2.5,2.5 0,0 1,41 51.5ZM60,51.5H66A2.5,2.5 0,0 1,66 56.5H60A2.5,2.5 0,0 1,60 51.5Z"
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd" />
+    </group>
+</vector>

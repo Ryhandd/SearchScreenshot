@@ -50,7 +50,8 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 | 📤 | **Bagikan** | Kirim gambar aslinya ke aplikasi lain. |
 | 🗑️ | **Hapus ke sampah** | Masuk ke sampah Android dan bisa langsung diurungkan. |
 | 🔒 | **Kunci aplikasi** | Sidik jari, wajah, atau PIN HP. Mati sampai kamu menyalakannya. |
-| ⚡ | **Scan otomatis** | Screenshot baru dibaca sendiri walau aplikasinya ditutup. Tidak ada notifikasi yang menempel. |
+| ⚡ | **Scan otomatis** | Screenshot baru dibaca sendiri walau aplikasinya ditutup. |
+| 🌙 | **Jalan di latar belakang** | Membaca ratusan screenshot lama bisa ditinggal, layar mati pun tetap jalan. Progresnya ada di notifikasi, yang hilang sendiri kalau sudah selesai. |
 | ✈️ | **Tanpa internet** | APK-nya tidak punya izin internet, jadi isi screenshot tidak bisa dikirim ke mana pun. |
 
 ## Instalasi
@@ -77,6 +78,8 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 | Hanya foto pilihan (`READ_MEDIA_VISUAL_USER_SELECTED`) | Supaya tetap jalan kalau kamu cuma memberi akses ke sebagian foto. |
 | Biometrik (`USE_BIOMETRIC`) | Kunci aplikasi. |
 | Jalan saat HP dinyalakan (`RECEIVE_BOOT_COMPLETED`) | Supaya scan otomatis tetap jalan setelah HP dinyalakan ulang. |
+| Layanan latar depan (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`) dan `WAKE_LOCK` | Supaya membaca banyak screenshot tidak berhenti saat aplikasinya ditinggal atau layarnya mati. Hanya dipakai selama itu. |
+| Notifikasi (`POST_NOTIFICATIONS`) | Menunjukkan sudah sampai mana. Boleh ditolak, membacanya tetap jalan. |
 
 **Tidak ada izin internet.** Library ML Kit sebenarnya meminta izin itu untuk mengirim statistik, dan di sini izinnya dicabut. Tiap build diperiksa otomatis: kalau izin itu muncul lagi, build-nya gagal. Database teksnya ada di penyimpanan pribadi aplikasi dan tidak ikut dicadangkan ke cloud.
 
@@ -86,13 +89,14 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 - Yang dihitung screenshot adalah gambar di folder yang namanya memuat *Screenshot*, *Screencapture*, atau *Tangkapan layar*, dan gambar yang nama filenya diawali *Screenshot*.
 - Hasil bacanya sangat dekat, tapi tidak selalu tepat 100%, apalagi untuk tulisan kecil atau di atas foto. Untuk nomor rekening dan link yang penting, cocokkan dulu dengan gambarnya.
 - Jenis ditentukan dengan aturan sederhana, jadi sesekali bisa meleset. Pencariannya sendiri tidak bergantung pada jenis.
-- Membaca semua screenshot lama butuh waktu di awal. Sambil menunggu, yang sudah terbaca bisa langsung dicari.
-- HP yang agresif menghemat baterai bisa menunda scan otomatis. Screenshot yang tertunda dibaca begitu aplikasinya dibuka.
+- Membaca semua screenshot lama butuh waktu di awal. Aplikasinya boleh ditinggal, dan yang sudah terbaca bisa langsung dicari. Setelah semuanya terbaca, teks yang kurang jelas dibaca ulang supaya lebih tepat.
+- Android 15 ke atas membatasi pekerjaan panjang di latar belakang sampai 6 jam sehari. Kalau belum selesai, sisanya dicicil, atau lanjut lagi begitu aplikasinya dibuka.
+- HP yang agresif menghemat baterai bisa menunda scan otomatis atau menghentikan aplikasi yang ditinggal. Sisanya dibaca begitu aplikasinya dibuka lagi.
 
 ## Cara kerja
 
-1. Android membangunkan aplikasi sebentar tiap ada gambar baru. Di sela itu tidak ada proses yang jalan.
-2. Teksnya dibaca di HP dengan [ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), yang modelnya sudah ada di dalam APK. Screenshot panjang dibaca per potongan, dan baris yang meragukan dibaca ulang lalu diambil hasil yang paling banyak disepakati.
+1. Android membangunkan aplikasi sebentar tiap ada gambar baru. Di sela itu tidak ada proses yang jalan. Kalau yang harus dibaca lebih dari 20, sebuah layanan dengan notifikasi menjaga supaya pekerjaannya selesai.
+2. Teksnya dibaca di HP dengan [ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), yang modelnya sudah ada di dalam APK. Screenshot panjang dibaca per potongan, dan baris yang meragukan dibaca ulang lalu diambil hasil yang paling banyak disepakati. Kalau yang harus dibaca banyak, semuanya dibaca sekali dulu supaya cepat bisa dicari, baru setelah itu baris yang meragukan diperiksa.
 3. Teks dan letak tiap kata disimpan di SQLite. Letak itulah yang dipakai untuk menggambar sorotan.
 
 | Folder | Isi |

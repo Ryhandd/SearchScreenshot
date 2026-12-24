@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.ryhandd.searchscreenshot.core.Classifier
 import com.ryhandd.searchscreenshot.core.DateRange
+import com.ryhandd.searchscreenshot.core.Draft
 import com.ryhandd.searchscreenshot.core.Kind
 import com.ryhandd.searchscreenshot.core.Norm
 import com.ryhandd.searchscreenshot.core.Page
@@ -14,13 +15,19 @@ import com.ryhandd.searchscreenshot.core.PageCodec
 import com.ryhandd.searchscreenshot.core.Query
 import java.time.ZoneId
 
+/** A screenshot with something left to do: nobody read it yet or, if there is a [draft], that still has to be checked. */
+class Pending(val id: Long, val modified: Long, val draft: Draft?)
+
+/** [done] of [total] screenshots can be searched, and [drafts] of those still have to be checked. */
+data class Progress(val total: Int, val done: Int, val drafts: Int)
+
 /**
  * Index of every screenshot and the text on it.
  *
  * Searching is a plain substring scan over `content.search`. That table holds nothing else, so even
  * ten thousand screenshots are only a few megabytes to read, and parts of words are found as well.
  */
-class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(context, name, null, 1) {
+class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(context, name, null, 2) {
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -40,9 +47,17 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         db.execSQL("CREATE INDEX shot_state ON shot(state)")
         db.execSQL("CREATE TABLE content(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, search TEXT NOT NULL)")
         db.execSQL("CREATE TABLE page(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, data BLOB NOT NULL)")
+        createDoubt(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** Version 1 checked everything right away, so there is nothing to catch up on. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createDoubt(db)
+    }
+
+    /** The lines of a draft that still have to be checked. */
+    private fun createDoubt(db: SQLiteDatabase) =
+        db.execSQL("CREATE TABLE doubt(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, lines TEXT NOT NULL)")
 
     /** Brings the list in line with the media store. Returns true when anything was added, changed or removed. */
     fun sync(found: List<Found>): Boolean = write { db ->
@@ -69,20 +84,36 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         dirty || known.isNotEmpty()
     }
 
-    /** Next screenshot to read: newest first, ones that failed before go last. */
-    fun nextWaiting(): Long? =
-        readableDatabase.rawQuery("SELECT id FROM shot WHERE state=$WAITING ORDER BY tries, taken DESC LIMIT 1", null)
-            .use { if (it.moveToFirst()) it.getLong(0) else null }
-
-    fun save(id: Long, page: Page) = write { db ->
-        val row = ContentValues().apply {
-            put("state", READ)
-            put("kinds", Kind.toMask(Classifier.classify(page)))
+    /**
+     * Next screenshot to work on, leaving out the [busy] ones. Unread ones come before drafts, both newest first,
+     * and what failed before goes last. Only the [wanted] one jumps the queue.
+     */
+    fun next(busy: Collection<Long> = emptyList(), wanted: Long? = null): Pending? =
+        readableDatabase.rawQuery(
+            """SELECT s.id, s.modified, d.lines FROM shot s LEFT JOIN doubt d ON d.id=s.id
+                WHERE s.state IN ($WAITING,$DRAFT) AND s.id NOT IN (${busy.joinToString()})
+                ORDER BY s.id=${wanted ?: 0} DESC, s.state, s.tries, s.taken DESC LIMIT 1""",
+            null,
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            val id = c.getLong(0)
+            val doubtful = c.getString(2)?.split(",")?.map(String::toInt)
+            Pending(id, c.getLong(1), doubtful?.let { lines -> page(id)?.let { Draft(it, lines) } })
         }
-        // The screenshot may have been deleted while it was being read.
-        if (db.update("shot", row, "id=$id", null) == 1) {
-            db.replaceOrThrow("content", null, ContentValues().apply { put("id", id); put("search", Norm.searchText(page)) })
-            db.replaceOrThrow("page", null, ContentValues().apply { put("id", id); put("data", PageCodec.encode(page)) })
+
+    /** Does nothing when the screenshot was deleted or changed while it was being read. */
+    fun save(what: Pending, result: Draft) = write { db ->
+        val id = what.id
+        val checked = result.doubtful.isEmpty()
+        val row = ContentValues().apply {
+            put("state", if (checked) READ else DRAFT)
+            put("kinds", Kind.toMask(Classifier.classify(result.page)))
+        }
+        if (db.update("shot", row, "id=$id AND modified=${what.modified}", null) == 1) {
+            db.replaceOrThrow("content", null, ContentValues().apply { put("id", id); put("search", Norm.searchText(result.page)) })
+            db.replaceOrThrow("page", null, ContentValues().apply { put("id", id); put("data", PageCodec.encode(result.page)) })
+            if (checked) db.delete("doubt", "id=$id", null)
+            else db.replaceOrThrow("doubt", null, ContentValues().apply { put("id", id); put("lines", result.doubtful.joinToString(",")) })
         }
     }
 
@@ -91,10 +122,9 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         "UPDATE shot SET tries=tries+1, state=CASE WHEN tries+1>=$MAX_TRIES THEN $BROKEN ELSE state END WHERE id=$id",
     )
 
-    /** How many screenshots there are, and how many of them are finished. */
-    fun progress(): Pair<Int, Int> =
-        readableDatabase.rawQuery("SELECT COUNT(*), COALESCE(SUM(state<>$WAITING),0) FROM shot", null)
-            .use { it.moveToFirst(); it.getInt(0) to it.getInt(1) }
+    fun progress(): Progress =
+        readableDatabase.rawQuery("SELECT COUNT(*), COALESCE(SUM(state<>$WAITING),0), COALESCE(SUM(state=$DRAFT),0) FROM shot", null)
+            .use { it.moveToFirst(); Progress(it.getInt(0), it.getInt(1), it.getInt(2)) }
 
     /** Newest first. An empty query lists everything, including screenshots that are not read yet. */
     fun search(query: Query, range: DateRange? = null, zone: ZoneId = ZoneId.systemDefault()): List<Shot> {
@@ -144,6 +174,7 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         const val WAITING = 0
         const val READ = 1
         const val BROKEN = 2
+        const val DRAFT = 3
         const val MAX_TRIES = 3
         const val COLUMNS = "s.id,s.name,s.taken,s.width,s.height,s.size,s.kinds"
     }

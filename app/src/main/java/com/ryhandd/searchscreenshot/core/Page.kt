@@ -24,6 +24,9 @@ data class Word(val text: String, val box: Box)
 data class Line(val words: List<Word>) {
     val text: String = words.joinToString(" ") { it.text }
     val box: Box = words.map { it.box }.reduce(Box::union)
+
+    /** The same line in an image that begins [dy] pixels higher up. */
+    fun down(dy: Int) = if (dy == 0) this else Line(words.map { it.copy(box = it.box.offset(0, dy)) })
 }
 
 /** Everything the OCR read from one screenshot. */
@@ -48,6 +51,9 @@ data class Page(val width: Int, val height: Int, val lines: List<Line>) {
         return overlap * 2 > minOf(a.height, b.height)
     }
 }
+
+/** What reading a screenshot gave. The [doubtful] lines of the [page], by their index, were only read once and may have mistakes. */
+data class Draft(val page: Page, val doubtful: List<Int> = emptyList())
 
 /** Compact binary form of a [Page] for the database: about 16 bytes per word. */
 object PageCodec {
