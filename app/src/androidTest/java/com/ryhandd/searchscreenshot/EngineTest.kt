@@ -253,7 +253,6 @@ class EngineTest {
         assertEquals(Progress(total = 3, done = 1, drafts = 1), db.progress())
         assertEquals(listOf(3L), db.ids("otp"))
         assertEquals("unread ones go first", 2L, db.next()!!.id)
-        assertEquals("somebody else is reading that one", 1L, db.next(busy = listOf(2))!!.id)
         assertEquals("somebody is looking at it", 3L, db.next(wanted = 3)!!.id)
         db.save(2, page("aman"))
         db.save(1, page("aman"))

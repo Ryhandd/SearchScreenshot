@@ -6,17 +6,13 @@ import com.ryhandd.searchscreenshot.data.Pending
 import com.ryhandd.searchscreenshot.data.Shot
 import com.ryhandd.searchscreenshot.data.ShotDb
 import java.util.concurrent.CancellationException
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,9 +23,9 @@ import kotlinx.coroutines.withContext
  * With a lot to do, everything is read just once at first, so it can be searched as soon as possible.
  * After that the doubtful lines are checked. A few new screenshots are read thoroughly right away.
  *
- * @param readers this many screenshots are read at the same time
+ * One at a time is as fast as it gets: ML Kit never uses more than four threads, however many images it is given.
  */
-class Scanner(private val media: MediaScreens, private val db: ShotDb, private val readers: List<Ocr>) {
+class Scanner(private val media: MediaScreens, private val db: ShotDb, private val ocr: Ocr) {
 
     /**
      * [done] of [total] screenshots can be searched, and [drafts] of those still have to be checked.
@@ -51,13 +47,6 @@ class Scanner(private val media: MediaScreens, private val db: ShotDb, private v
 
     private val turn = Mutex()
     private val stale = AtomicBoolean(true)
-    private val busy: MutableSet<Long> = ConcurrentHashMap.newKeySet()
-
-    /** Whoever holds this may choose the next screenshot, and use the two variables below. */
-    private val queue = Mutex()
-    private var allowed = true
-    private var hurry = false
-
     @Volatile private var wanted: Long? = null
 
     /** The media store changed. A run in progress looks again before its next image, so new screenshots go first. */
@@ -78,47 +67,28 @@ class Scanner(private val media: MediaScreens, private val db: ShotDb, private v
     suspend fun run() = withContext(Dispatchers.Default) {
         invalidate()
         turn.withLock {
+            var hurry = false
             try {
-                coroutineScope { for (reader in readers) launch { work(reader) } }
+                while (true) {
+                    ensureActive()
+                    if (stale.getAndSet(false)) {
+                        val found = media.list() ?: break
+                        if (db.sync(found)) changed()
+                    }
+                    val waiting = publish(running = true)
+                    hurry = waiting > FEW || hurry && waiting > 0
+                    read(db.next(wanted) ?: break, thorough = !hurry)
+                }
             } finally {
-                // One stays ready for the next new screenshot, the others give their memory back.
-                readers.drop(1).forEach(Ocr::close)
                 publish(running = false)
             }
         }
     }
 
-    private suspend fun work(reader: Ocr) {
-        while (true) {
-            val (next, thorough) = next() ?: return
-            try {
-                read(next, thorough, reader)
-            } finally {
-                busy -= next.id
-            }
-        }
-    }
-
-    /** What to do next, and whether to do it thoroughly. Null when nothing is left, or when no image may be opened. */
-    private suspend fun next(): Pair<Pending, Boolean>? = queue.withLock {
-        currentCoroutineContext().ensureActive()
-        if (stale.getAndSet(false)) {
-            val found = media.list()
-            allowed = found != null
-            if (found != null && db.sync(found)) changed()
-        }
-        if (!allowed) return null
-        val waiting = publish(running = true)
-        hurry = waiting > FEW || hurry && waiting > 0
-        val next = db.next(busy, wanted) ?: return null
-        busy += next.id
-        next to !hurry
-    }
-
-    private suspend fun read(what: Pending, thorough: Boolean, reader: Ocr) {
+    private suspend fun read(what: Pending, thorough: Boolean) {
         val uri = Shot.uriOf(what.id)
         try {
-            db.save(what, if (what.draft == null) reader.read(uri, thorough) else reader.check(uri, what.draft))
+            db.save(what, if (what.draft == null) ocr.read(uri, thorough) else ocr.check(uri, what.draft))
             changed()
         } catch (e: CancellationException) {
             throw e

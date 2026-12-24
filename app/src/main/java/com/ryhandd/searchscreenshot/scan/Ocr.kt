@@ -12,7 +12,6 @@ import android.util.Size
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.ryhandd.searchscreenshot.core.Box
 import com.ryhandd.searchscreenshot.core.Draft
@@ -32,14 +31,11 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/**
- * Reads text from images with the model that ships inside the app, so no connection is ever needed.
- * It takes one image at a time. Reading several at once needs several of these.
- */
-class Ocr(private val context: Context) : AutoCloseable {
+/** Reads text from images with the model that ships inside the app, so no connection is ever needed. */
+class Ocr(private val context: Context) {
 
-    /** ML Kit shares one model between clients with equal options. Only a thread of their own makes them independent. */
-    private val options by lazy {
+    private val client by lazy {
+        // The threads that do the work take over the priority of the one that starts them.
         val thread = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
             Thread({
                 Process.setThreadPriority(BEHIND_THE_SCREEN)
@@ -47,14 +43,7 @@ class Ocr(private val context: Context) : AutoCloseable {
             }, "ocr")
         }
         thread.allowCoreThreadTimeOut(true)
-        TextRecognizerOptions.Builder().setExecutor(thread).build()
-    }
-    private var client: TextRecognizer? = null
-
-    /** Gives the memory for the model back. The next image loads it again. */
-    override fun close() {
-        client?.close()
-        client = null
+        TextRecognition.getClient(TextRecognizerOptions.Builder().setExecutor(thread).build())
     }
 
     /** Reads an image. Unless it has to be [thorough], doubtful lines are only pointed out, which saves about half of the time. */
@@ -134,10 +123,9 @@ class Ocr(private val context: Context) : AutoCloseable {
 
     private suspend fun detect(bitmap: Bitmap): List<Found> {
         currentCoroutineContext().ensureActive()
-        val reader = client ?: TextRecognition.getClient(options).also { client = it }
         // Cannot be cancelled half way: the bitmap must not be recycled while it is still being read.
         val result = suspendCoroutine<Text> { waiting ->
-            reader.process(InputImage.fromBitmap(bitmap, 0))
+            client.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { waiting.resume(it) }
                 .addOnFailureListener { waiting.resumeWithException(it) }
         }

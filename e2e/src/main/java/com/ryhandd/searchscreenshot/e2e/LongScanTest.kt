@@ -48,7 +48,8 @@ class LongScanTest {
         assertTrue("no service keeps the app alive", isStaying())
         eventually(15) { assertEquals("Membaca teks di screenshot", notification()?.title) }
         Phone.sh("cmd statusbar expand-notifications")
-        SystemClock.sleep(1500)
+        eventually(15) { notificationOnScreen() }
+        SystemClock.sleep(700)
         Phone.keep("latar-2-notifikasi")
 
         // The way a phone lies on the table: no cable, the screen off, and Android puts everything to sleep that it can.
@@ -103,8 +104,7 @@ class LongScanTest {
         eventually(15) { assertEquals("Membaca teks di screenshot", notification()?.title) }
         Phone.sh("cmd statusbar expand-notifications")
         eventually(20) {
-            val spot = Phone.device.findObject(By.text("Membaca teks di screenshot"))?.visibleCenter
-                ?: throw AssertionError("the notification is not on the screen")
+            val spot = notificationOnScreen().visibleCenter
             Phone.device.swipe(spot.x, spot.y, Phone.device.displayWidth - 1, spot.y, 10)
             SystemClock.sleep(1500)
             assertNull(notification())
@@ -170,6 +170,9 @@ class LongScanTest {
         val reading get() = title == "Membaca teks di screenshot"
         fun isAheadOf(other: Shown) = other.reading && !reading || done > other.done
     }
+
+    private fun notificationOnScreen() =
+        Phone.device.findObject(By.text("Membaca teks di screenshot")) ?: throw AssertionError("the notification is not on the screen")
 
     /** What the notification of the app says, or null when there is none. */
     private fun notification(): Shown? {

@@ -86,12 +86,12 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
     }
 
     /**
-     * Next screenshot to work on, leaving out the [busy] ones. Unread ones come before drafts, both newest first,
-     * and what failed before goes last. Only the [wanted] one jumps the queue.
+     * Next screenshot to work on. Unread ones come before drafts, both newest first, and what failed before goes last.
+     * Only the [wanted] one jumps the queue.
      */
-    fun next(busy: Collection<Long> = emptyList(), wanted: Long? = null): Pending? =
+    fun next(wanted: Long? = null): Pending? =
         readableDatabase.rawQuery(
-            """SELECT id, modified FROM shot WHERE state IN ($WAITING,$DRAFT) AND id NOT IN (${busy.joinToString()})
+            """SELECT id, modified FROM shot WHERE state IN ($WAITING,$DRAFT)
                 ORDER BY id=${wanted ?: 0} DESC, state, tries, taken DESC LIMIT 1""",
             null,
         ).use { if (it.moveToFirst()) Pending(it.getLong(0), it.getLong(1), draft(it.getLong(0))) else null }
