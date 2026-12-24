@@ -40,6 +40,22 @@ class CoverTest {
         assertEquals("tiny letters too", Box(8, 8, 32, 17), Cover.area(Box(10, 10, 30, 15), 1080, 2400))
     }
 
+    /** The first reading took squares of the code for a line, and the check found that out. */
+    @Test fun staysOnTheSameLineAfterACheck() {
+        val first = page.copy(lines = listOf(line("ID:", Box(320, 910, 500, 950))) + page.lines, codes = null)
+        assertEquals(setOf(0, 1), Cover.again(setOf(1, 2), first, page))
+        assertEquals("the code takes its place", setOf(2), Cover.again(setOf(0), first, page))
+        assertEquals(emptySet<Int>(), Cover.again(emptySet(), first, page))
+        assertEquals("there is nothing any more", emptySet<Int>(), Cover.again(setOf(1), first, Page(1080, 2400, emptyList())))
+    }
+
+    @Test fun aLineMayGrowInACheck() {
+        val longer = page.copy(lines = listOf(line("Rahma Dewi", Box(96, 196, 620, 244)), page.lines[1]))
+        assertEquals(setOf(0), Cover.again(setOf(0), page, longer))
+        assertEquals(setOf(1, 2), Cover.again(setOf(1, 2), page, longer))
+        assertEquals(setOf(0, 1, 2), Cover.again(setOf(0, 1, 2), longer, page))
+    }
+
     @Test fun staysOnThePicture() {
         assertEquals(Box(0, 0, 100, 50), Cover.area(Box(0, 0, 100, 50), 100, 50))
         val corner = Cover.area(Box(900, 2380, 1080, 2400), 1080, 2400)

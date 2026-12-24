@@ -93,6 +93,7 @@ class Opened {
 
     /** Null until it has been read. */
     var contents by mutableStateOf<Contents?>(null)
+        private set
 
     /** Reading it went wrong. */
     var failed by mutableStateOf(false)
@@ -108,6 +109,15 @@ class Opened {
 
     /** The match that was jumped to last. */
     var jumpedTo by mutableIntStateOf(0)
+
+    /** Says what was read. After a check that happens once more, and whatever was tapped by then stays tapped. */
+    fun fill(new: Contents) {
+        contents?.page?.let { old ->
+            picked = Cover.again(picked, old, new.page).filterTo(LinkedHashSet()) { it < new.page.lines.size }
+            covered = covered?.let { Cover.again(it, old, new.page) }
+        }
+        contents = new
+    }
 }
 
 /** What can be done with an open picture. */
@@ -170,11 +180,11 @@ fun PictureArea(opened: Opened, marks: List<Mark>, tag: String, @StringRes gone:
                     else Cover.parts(page).let { parts -> covered.mapNotNull(parts::getOrNull) }.map { Cover.area(it, page.width, page.height) }
                 },
                 onTap = { point ->
-                    if (page == null) return@ZoomImage
                     // As it is now, not as it was last drawn: a quick tap comes sooner than that.
-                    val now = opened.covered
-                    if (now == null) page.lineAt(point.x, point.y)?.let { opened.picked = opened.picked.toggled(it) }
-                    else Cover.at(page, point.x, point.y)?.let { opened.covered = now.toggled(it) }
+                    val now = opened.contents?.page ?: return@ZoomImage
+                    val black = opened.covered
+                    if (black == null) now.lineAt(point.x, point.y)?.let { opened.picked = opened.picked.toggled(it) }
+                    else Cover.at(now, point.x, point.y)?.let { opened.covered = black.toggled(it) }
                 },
                 modifier = Modifier.fillMaxSize().testTag(tag).semantics { contentDescription = about },
             )

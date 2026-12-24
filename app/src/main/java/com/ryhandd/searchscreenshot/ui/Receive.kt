@@ -72,7 +72,7 @@ class ReceiveViewModel(application: Application) : AndroidViewModel(application)
             opened.gone = opened.picture == null
             if (picture == null || opened.gone) return@launch
             val page = pageOf(picture)
-            if (page != null) opened.contents = withContext(Dispatchers.Default) { Contents(page) } else opened.failed = true
+            if (page != null) opened.fill(withContext(Dispatchers.Default) { Contents(page) }) else opened.failed = true
         }
     }
 
@@ -96,9 +96,13 @@ class ReceiveViewModel(application: Application) : AndroidViewModel(application)
 private fun Received(activity: ReceiveActivity, picture: Uri?, vm: ReceiveViewModel) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val apps = remember { OtherApps(activity) { text -> scope.launch { snackbar.showSnackbar(activity.getString(text)) } } }
     var links by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val one = vm.opened
+
+    fun say(text: Int) {
+        scope.launch { snackbar.showSnackbar(activity.getString(text)) }
+    }
+    val apps = remember { OtherApps(activity, ::say) }
     BackHandler(one.covered != null) { one.covered = null }
 
     Box(Modifier.fillMaxSize().background(palette.paper).semantics { testTagsAsResourceId = true }) {
@@ -114,7 +118,7 @@ private fun Received(activity: ReceiveActivity, picture: Uri?, vm: ReceiveViewMo
                         share = { picture?.let { apps.share(listOf(it)) } },
                         shareCovered = { parts ->
                             val copy = picture?.let { vm.covered(it, parts) }
-                            if (copy != null) apps.share(listOf(copy)) else snackbar.showSnackbar(activity.getString(R.string.cover_failed))
+                            if (copy != null) apps.share(listOf(copy)) else say(R.string.cover_failed)
                         },
                     ),
                     modifier,

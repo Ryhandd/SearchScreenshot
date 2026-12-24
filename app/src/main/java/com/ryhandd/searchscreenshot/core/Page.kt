@@ -16,6 +16,8 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         Box(minOf(left, o.left), minOf(top, o.top), maxOf(right, o.right), maxOf(bottom, o.bottom))
 
     fun offset(dx: Int, dy: Int) = Box(left + dx, top + dy, right + dx, bottom + dy)
+
+    fun holds(x: Int, y: Int) = x in left..right && y in top..bottom
 }
 
 data class Word(val text: String, val box: Box)
@@ -67,7 +69,7 @@ data class Draft(val page: Page, val doubtful: Map<Int, Line> = emptyMap()) {
     /** Now and then the OCR takes the squares of a QR code for letters. What a code says is known already, so those lines go. */
     fun withoutNoise(): Draft {
         val codes = page.codes.orEmpty().map { it.box }
-        val kept = page.lines.indices.filter { i -> page.lines[i].box.let { line -> codes.none { line.centerX in it.left..it.right && line.centerY in it.top..it.bottom } } }
+        val kept = page.lines.indices.filter { i -> page.lines[i].box.let { line -> codes.none { it.holds(line.centerX, line.centerY) } } }
         if (kept.size == page.lines.size) return this
         return Draft(page.copy(lines = kept.map(page.lines::get)), kept.withIndex().mapNotNull { (now, before) -> doubtful[before]?.let { now to it } }.toMap())
     }

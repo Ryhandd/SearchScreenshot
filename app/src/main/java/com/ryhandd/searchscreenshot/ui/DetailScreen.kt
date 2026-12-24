@@ -115,7 +115,7 @@ private fun Load(vm: MainViewModel, id: Long, page: Opened, away: Int) {
     LaunchedEffect(page, scan.version) {
         vm.shot(id)?.let { page.shot = it }
         val read = vm.page(id)
-        if (read != null && read != page.contents?.page) page.contents = withContext(Dispatchers.Default) { Contents(read) }
+        if (read != null && read != page.contents?.page) page.fill(withContext(Dispatchers.Default) { Contents(read) })
     }
 }
 
