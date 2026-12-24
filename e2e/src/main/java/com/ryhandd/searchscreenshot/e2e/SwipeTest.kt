@@ -31,6 +31,15 @@ class SwipeTest {
         device.waitForIdle()
     }
 
+    /** Swipes until the next one is there. The first swipes may only move the picture, or come before the list is ready. */
+    private fun swipeUntil(sample: Sample) {
+        eventually(30) {
+            swipe(forward = true)
+            eventually(3) { assertTrue("${sample.name} does not come", device.hasObject(By.text(sample.fullTime))) }
+        }
+        assertOpen(sample)
+    }
+
     private fun open(sample: Sample) {
         eventually { Sss.thumbnail(sample) }.click()
         assertOpen(sample)
@@ -94,11 +103,7 @@ class SwipeTest {
         assertOpen(Sample.BANK)
         assertFalse("the picture did not move", before.sameAs(picture()))
         Phone.keep("geser-2-diperbesar")
-        eventually(30) {
-            swipe(forward = true)
-            SystemClock.sleep(700)
-            assertTrue("there is no way out", device.hasObject(By.text(Sample.CHAT.fullTime)))
-        }
+        swipeUntil(Sample.CHAT)
     }
 
     @Test fun goesOnWhereAndroidEndedTheApp() {
@@ -109,11 +114,7 @@ class SwipeTest {
         Sss.start()
         assertOpen(Sample.CHAT)
         // The list has to be put together again first.
-        eventually(20) {
-            swipe(forward = true)
-            SystemClock.sleep(700)
-            assertTrue(device.hasObject(By.text(Sample.NIGHT.fullTime)))
-        }
+        swipeUntil(Sample.NIGHT)
         swipe(forward = false)
         assertOpen(Sample.CHAT)
         swipe(forward = false)

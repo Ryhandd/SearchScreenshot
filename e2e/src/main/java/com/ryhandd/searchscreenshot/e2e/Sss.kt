@@ -174,6 +174,8 @@ object Sss {
     fun open(sample: Sample) {
         type(sample.unique)
         summary("1 screenshot cocok")
+        // The search before this one may have had a single result as well.
+        eventually { assertTrue("${sample.name} is not the result", sample.shownTime in words("strip")) }
         tap("strip")
         eventually(15) {
             find("picture")
@@ -183,7 +185,7 @@ object Sss {
 
     /** Where a spot of the opened screenshot is on the screen, as long as nobody zoomed or moved it. */
     fun onScreen(spot: Rect, width: Int = 1080, height: Int = 2400): Rect {
-        val view = find("picture").visibleBounds
+        val view = eventually { find("picture") }.visibleBounds
         val scale = minOf(view.width().toFloat() / width, view.height().toFloat() / height)
         val left = view.left + (view.width() - width * scale) / 2
         val top = view.top + (view.height() - height * scale) / 2

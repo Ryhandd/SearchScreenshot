@@ -5,7 +5,10 @@
         <package android:name="com.ryhandd.searchscreenshot" />
     </queries>
 
-    <!-- Stand-ins for the other apps on a phone. See StandIns.kt. -->
+    <!--
+        Stand-ins for the other apps on a phone. See StandIns.kt. Those that only step in front for a moment have a task of
+        their own. Otherwise Android would show another page of this app when they are done, and not the app under test.
+    -->
     <application android:label="Uji Terima">
 
         <activity
@@ -15,12 +18,14 @@
 
         <activity
             android:name=".ClipboardActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:taskAffinity="" />
 
         <activity
             android:name=".BrowserActivity"
             android:exported="true"
-            android:label="Uji Browser">
+            android:label="Uji Browser"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -33,7 +38,8 @@
         <activity
             android:name=".ReceiverActivity"
             android:exported="true"
-            android:label="Uji Terima">
+            android:label="Uji Terima"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

@@ -76,7 +76,10 @@ object Phone {
     fun clipboard(): String {
         Inbox.clipboard = null
         sh("am start -W -n ${context.packageName}/.ClipboardActivity")
-        return eventually { Inbox.clipboard ?: throw AssertionError("Nobody read the clipboard") }
+        val text = eventually { Inbox.clipboard ?: throw AssertionError("Nobody read the clipboard") }
+        eventually { assertTrue("the app is not back in front", device.hasObject(By.pkg(Sss.ID))) }
+        device.waitForIdle()
+        return text
     }
 
     /**
@@ -148,18 +151,26 @@ object Phone {
     /** Picks an app in Android's list of apps to share with. Returns everything that was offered up to there. */
     fun chooseApp(name: String): Set<String> {
         val offered = LinkedHashSet<String>()
-        eventually(40) {
-            device.findObjects(By.clazz("android.widget.TextView")).mapNotNullTo(offered) { it.text }
+        var tapped = false
+        eventually(60) {
             val target = device.findObject(By.text(name))
+            if (target == null && tapped) return@eventually
+            device.findObjects(By.clazz("android.widget.TextView")).mapNotNullTo(offered) { it.text }
             if (target == null) {
                 // The list can be longer than the screen.
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
                 throw AssertionError("$name is not among $offered")
             }
+            // The list changes a few more times after it has appeared. What was tapped then is another app, or nothing.
             val spot = target.visibleCenter
-            SystemClock.sleep(800)
-            assertEquals("the list of apps still moves", spot, target.visibleCenter)
+            repeat(16) {
+                SystemClock.sleep(250)
+                assertEquals("the list of apps still moves", spot, target.visibleCenter)
+            }
             target.click()
+            tapped = true
+            SystemClock.sleep(1500)
+            assertFalse("the list of apps does not react", device.hasObject(By.text(name)))
         }
         return offered
     }

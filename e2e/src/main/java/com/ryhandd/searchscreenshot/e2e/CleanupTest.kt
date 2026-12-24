@@ -57,7 +57,7 @@ class CleanupTest {
     @Test fun findsTwinsAndKeepsOne() {
         val older = Sample.BANK.again(4)
         val oldest = Sample.BANK.again(9, later(Sample.BANK.bytes()))
-        val different = Sample.BANK.again(11, other(Sample.BANK.bytes()))
+        Sample.BANK.again(11, other(Sample.BANK.bytes()))
         Sss.waitUntilRead(Sample.entries.size + 3)
         open()
         eventually { assertEquals(listOf("3 gambar sama"), groups()) }
@@ -85,7 +85,9 @@ class CleanupTest {
         eventually { assertTrue(Sss.has("settings_screen")) }
         device.pressBack()
         Sss.waitUntilRead(Sample.entries.size + 3)
-        eventually { assertTrue("the one with another sum is gone", Sss.all("thumbnail").any { different in it.spoken() }) }
+        // The one with another sum never was among them.
+        Sss.type("975.000")
+        Sss.summary("1 screenshot cocok")
     }
 
     @Test fun aFavouriteIsTheOneThatStays() {
@@ -107,7 +109,7 @@ class CleanupTest {
             assertTrue(shown(older).isChecked)
             assertFalse(shown(Sample.BANK.fullTime).isChecked)
         }
-        assertButton("Hapus 1 (", true)
+        assertButton("Hapus 1 (${(Sample.BANK.bytes().size + 999) / 1000} KB)", true)
     }
 
     @Test fun findsOldOnes() {

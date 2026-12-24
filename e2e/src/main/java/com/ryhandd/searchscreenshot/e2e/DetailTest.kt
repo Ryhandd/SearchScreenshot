@@ -65,9 +65,11 @@ class DetailTest {
     }
 
     @Test fun offersNothingUselessForAPictureWithoutText() {
-        eventually {
+        var swipes = 0
+        eventually(30) {
             val picture = Sss.all("thumbnail").find { Sample.PICTURE.fullTime in it.spoken() }
-            if (picture == null) Sss.find("gallery").scroll(Direction.DOWN, 0.5f)
+            // Down and then up again: right after scrolling, Android may still tell what was on the screen before.
+            if (picture == null) Sss.find("gallery").scroll(if (swipes++ / 4 % 2 == 0) Direction.DOWN else Direction.UP, 0.5f)
             (picture ?: throw AssertionError("the picture is not in the gallery")).click()
         }
         eventually(15) { assertEquals("Tidak ada teks di gambar ini.", Sss.words("status")) }

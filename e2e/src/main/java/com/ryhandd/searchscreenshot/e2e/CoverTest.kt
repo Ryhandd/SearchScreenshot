@@ -63,6 +63,17 @@ class CoverTest {
         assertTrue("the black does not go away", Phone.picture().brightest(Sss.onScreen(NOTE)) > 100)
     }
 
+    /** Fast fingers: one line right after the other is not a double tap, which would only zoom in. */
+    @Test fun everyQuickTapCounts() {
+        Sss.open(Sample.BANK)
+        Sss.tap("cover")
+        status("Ketuk baris yang mau ditutup. Aslinya tidak berubah.")
+        val lines = listOf(NOTE, REFERENCE, AMOUNT)
+        for (place in lines.map { Sss.onScreen(it) }) device.click(place.centerX(), place.centerY())
+        status("3 bagian ditutup di salinan yang dibagikan.")
+        lines.forEach(::assertBlackOnTheScreen)
+    }
+
     @Test fun coversPickedLinesOfAPhotoFile() {
         Sss.open(Sample.CHAT)
         tapOn(REPLY)
