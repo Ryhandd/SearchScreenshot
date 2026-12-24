@@ -18,7 +18,7 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 
 <br>
 
-<img src="docs/pratinjau.png" width="100%" alt="Empat layar SearchScreenshot: galeri, hasil pencarian dengan sorotan kuning, layar detail, dan mode gelap">
+<img src="docs/pratinjau.png" width="100%" alt="Empat layar SearchScreenshot: galeri, hasil pencarian dengan sorotan kuning, layar detail, dan sensor dalam mode gelap">
 
 <sub>Tangkapan layar asli dari aplikasinya. Isi screenshot di dalamnya contoh, bukan data orang.</sub>
 
@@ -139,7 +139,7 @@ Perlu JDK 17 dan Android SDK 36.
 
 Tanpa keystore, APK ditandatangani kunci debug. Untuk kunci sendiri, isi `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). File itu tidak ikut ke Git.
 
-Tiap push diuji di Android 11, 14, dan 17 oleh [`uji.yml`](.github/workflows/uji.yml). Untuk rilis, tambahkan bagian versinya di `CHANGELOG.md` lalu push tag `v1.2.3`. [`rilis.yml`](.github/workflows/rilis.yml) mengulang semua tes itu dan hanya menerbitkan APK kalau semuanya lolos.
+Tiap push diuji di Android 11, 14, dan 17 oleh [`uji.yml`](.github/workflows/uji.yml), termasuk update dari versi terakhir yang sudah dirilis. Untuk rilis, tambahkan bagian versinya di `CHANGELOG.md` lalu push tag `v1.2.3`. [`rilis.yml`](.github/workflows/rilis.yml) mengulang semua tes itu dan hanya menerbitkan APK kalau semuanya lolos.
 
 ## Lisensi
 

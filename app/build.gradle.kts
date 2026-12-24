@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val appVersionName = providers.gradleProperty("versionName").getOrElse("1.1.0")
+val appVersionName = providers.gradleProperty("versionName").getOrElse("1.2.0")
 val appVersionCode = providers.gradleProperty("versionCode").getOrElse("1").toInt()
 
 // Real phones only need ARM. CI adds x86_64 so the very same release build can run in an emulator.

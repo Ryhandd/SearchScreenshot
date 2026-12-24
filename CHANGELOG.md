@@ -3,7 +3,7 @@
 Semua perubahan penting pada SearchScreenshot dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), versi mengikuti [SemVer](https://semver.org/lang/id/).
 
-## [Belum dirilis]
+## [1.2.0] - 2026-12-25
 
 ### Baru
 - **Pilih banyak sekaligus.** Tahan satu gambar, ketuk yang lain, lalu bagikan, hapus, atau jadikan favorit semuanya.
@@ -19,7 +19,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), ve
 - **Kunci setelah ditinggal**: langsung seperti sebelumnya, atau baru setelah 1, 5, atau 15 menit.
 - **Pilihan tema** di Pengaturan: ikut HP, selalu terang, atau selalu gelap. Sebelumnya aplikasinya hanya bisa mengikuti HP.
 
+### Lebih kecil
+- Unduhannya 18,6 MB. Versi 1.1.0 masih 23,2 MB.
+
 ### Diperbaiki
+- Mengetuk dua baris teks dengan cepat sekarang memilih keduanya. Sebelumnya dianggap ketuk dua kali, jadi gambarnya malah diperbesar.
 - Di mode terang, jam dan ikon Android sekarang terbaca juga di layar yang muncul sekejap saat aplikasinya dibuka. Sebelumnya warnanya putih di atas putih.
 
 ### Catatan
