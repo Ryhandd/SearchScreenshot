@@ -51,9 +51,11 @@ class SearchTest {
     @Test fun marksTheWordInEveryResult() {
         Sss.type("sepatu")
         Sss.summary("${shoes.size} screenshot cocok")
+        // A new search starts at the top. The list may come a moment after the text, and the images do for sure.
+        eventually { assertEquals("this is not the top of the list", shoes.first().name, markedResults().firstOrNull()) }
         val seen = LinkedHashSet<String>()
         repeat(8) {
-            eventually { seen += markedResults() } // the images come a moment after the text
+            eventually { seen += markedResults().ifEmpty { throw AssertionError("no result is on the screen") } }
             if (seen.size < shoes.size) Sss.scroll("strips")
         }
         assertEquals(shoes.map { it.name }.toSet(), seen)

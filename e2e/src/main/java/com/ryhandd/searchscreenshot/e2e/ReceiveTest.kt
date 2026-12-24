@@ -54,6 +54,10 @@ class ReceiveTest {
         Sss.tap("cover")
         onScreen(0).let { device.click(it.centerX(), it.centerY()) }
         eventually { assertEquals("1 bagian ditutup di salinan yang dibagikan.", Sss.words("cover_status")) }
+        eventually {
+            val shown = Phone.picture().brightest(onScreen(0).apply { inset(6, 6) })
+            assertTrue("the account number can still be read on the screen: $shown", shown < 12)
+        }
         Phone.keep("terima-2-sensor")
         val copy = Phone.receive { Sss.tap("cover_share") }.pictures.single().bitmap()
         assertEquals("the account number can still be read", 0, copy.brightest(note.line(0)))

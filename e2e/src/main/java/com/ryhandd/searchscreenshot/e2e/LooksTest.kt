@@ -48,7 +48,7 @@ class LooksTest {
         SystemClock.sleep(2500)
         Sss.summary(SHOES)
         Phone.keep("lanskap-1-hasil")
-        assertTrue("two columns fit here", Sss.all("strip").map { it.visibleBounds.left }.distinct().size >= 2)
+        eventually { assertTrue("two columns fit here", Sss.all("strip").map { it.visibleBounds.left }.distinct().size >= 2) }
         Sss.tap("strip")
         eventually(15) { assertTrue(Sss.words("status").startsWith("1 cocok")) }
         SystemClock.sleep(800)
