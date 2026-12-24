@@ -3,7 +3,6 @@ package com.ryhandd.searchscreenshot.e2e
 import android.graphics.Rect
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.Direction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,7 +54,7 @@ class SearchTest {
         val seen = LinkedHashSet<String>()
         repeat(8) {
             eventually { seen += markedResults() } // the images come a moment after the text
-            if (seen.size < shoes.size) Sss.find("strips").scroll(Direction.DOWN, 0.5f)
+            if (seen.size < shoes.size) Sss.scroll("strips")
         }
         assertEquals(shoes.map { it.name }.toSet(), seen)
     }

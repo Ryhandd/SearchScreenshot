@@ -3,7 +3,6 @@ package com.ryhandd.searchscreenshot.e2e
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Direction
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,10 +66,14 @@ class DetailTest {
     @Test fun offersNothingUselessForAPictureWithoutText() {
         var swipes = 0
         eventually(30) {
-            val picture = Sss.all("thumbnail").find { Sample.PICTURE.fullTime in it.spoken() }
-            // Down and then up again: right after scrolling, Android may still tell what was on the screen before.
-            if (picture == null) Sss.find("gallery").scroll(if (swipes++ / 4 % 2 == 0) Direction.DOWN else Direction.UP, 0.5f)
-            (picture ?: throw AssertionError("the picture is not in the gallery")).click()
+            // What only peeks out at the bottom lies under the buttons of Android, so most of it has to be visible.
+            val picture = Sss.all("thumbnail").find { Sample.PICTURE.fullTime in it.spoken() && it.visibleBounds.run { height() > width() } }
+            if (picture == null) {
+                val shown = Sss.shown()
+                Sss.scroll("gallery", down = swipes++ / 4 % 2 == 0)
+                throw AssertionError("the picture is not among $shown")
+            }
+            picture.click()
         }
         eventually(15) { assertEquals("Tidak ada teks di gambar ini.", Sss.words("status")) }
         assertFalse(Sss.find("copy").isEnabled)

@@ -78,8 +78,20 @@ object Phone {
         sh("am start -W -n ${context.packageName}/.ClipboardActivity")
         val text = eventually { Inbox.clipboard ?: throw AssertionError("Nobody read the clipboard") }
         eventually { assertTrue("the app is not back in front", device.hasObject(By.pkg(Sss.ID))) }
+        // Since Android 13 a small window shows what was copied. It lies over the buttons of the app and takes their taps.
+        sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+        eventually(20) { assertFalse("Android still shows what was copied", device.hasObject(By.res("com.android.systemui:id/clipboard_ui"))) }
         device.waitForIdle()
         return text
+    }
+
+    /**
+     * Makes the next look at the screen a fresh one. Android 11 does not always notice that a list was scrolled, and goes on
+     * naming what was there before. It forgets that as soon as somebody changes these settings, even to what they are.
+     */
+    fun lookAgain() {
+        val automation = instrumentation.uiAutomation
+        automation.setServiceInfo(automation.serviceInfo)
     }
 
     /**
@@ -156,10 +168,10 @@ object Phone {
             val target = device.findObject(By.text(name))
             if (target == null && tapped) return@eventually
             device.findObjects(By.clazz("android.widget.TextView")).mapNotNullTo(offered) { it.text }
-            if (target == null) {
-                // The list can be longer than the screen.
+            // The list can be longer than the screen. At its very bottom, a tap also begins Android's gesture for going home.
+            if (target == null || target.visibleCenter.y > device.displayHeight * 0.96f) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
-                throw AssertionError("$name is not among $offered")
+                throw AssertionError(if (target == null) "$name is not among $offered" else "$name stays at the edge of the screen")
             }
             // The list changes a few more times after it has appeared. What was tapped then is another app, or nothing.
             val spot = target.visibleCenter

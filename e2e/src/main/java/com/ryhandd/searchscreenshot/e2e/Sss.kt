@@ -3,6 +3,7 @@ package com.ryhandd.searchscreenshot.e2e
 import android.graphics.Rect
 import android.os.SystemClock
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -146,9 +147,16 @@ object Sss {
             if (!has(tag)) {
                 val (from, to) = if (swipes++ / 5 % 2 == 0) 2 to 1 else 1 to 2
                 device.swipe(device.displayWidth / 2, device.displayHeight * from / 3, device.displayWidth / 2, device.displayHeight * to / 3, 20)
+                Phone.lookAgain()
             }
             find(tag)
         }
+    }
+
+    /** Moves a list by half of its height. */
+    fun scroll(list: String, down: Boolean = true) {
+        find(list).scroll(if (down) Direction.DOWN else Direction.UP, 0.5f)
+        Phone.lookAgain()
     }
 
     fun tapText(text: String) = eventually {
