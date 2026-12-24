@@ -104,9 +104,11 @@ class LongScanTest {
         eventually(15) { assertEquals("Membaca teks di screenshot", notification()?.title) }
         Phone.sh("cmd statusbar expand-notifications")
         eventually(20) {
-            val spot = notificationOnScreen().visibleCenter
-            Phone.device.swipe(spot.x, spot.y, Phone.device.displayWidth - 1, spot.y, 10)
+            // Android wants a slow finger to go more than half of the way, and an emulator is slow.
+            val title = notificationOnScreen().visibleBounds
+            Phone.device.swipe(title.left, title.centerY(), Phone.device.displayWidth - 1, title.centerY(), 10)
             SystemClock.sleep(1500)
+            Phone.keep("latar-3-digeser")
             assertNull(notification())
         }
         repeat(5) {

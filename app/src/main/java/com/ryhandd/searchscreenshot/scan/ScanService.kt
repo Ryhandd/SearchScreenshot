@@ -74,7 +74,8 @@ class ScanService : Service() {
                 seen = seen || shown
                 last = state
             }
-            delay(1_000)
+            // Every update puts the notification back in its place, even while a finger is swiping it away.
+            delay(if (state.running) 3_000 else 1_000)
         }
         stopSelf()
     }

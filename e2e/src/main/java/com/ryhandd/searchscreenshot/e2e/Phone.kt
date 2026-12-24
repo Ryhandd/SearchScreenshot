@@ -55,7 +55,9 @@ object Phone {
 
     /** Shows a page with [text] on it and presses Android's own screenshot key. */
     fun takeScreenshotOf(text: String) {
-        sh("am start -W -n ${context.packageName}/.PageActivity --es text '$text'")
+        // Without clearing the task, Android only brings the page back that was there before.
+        sh("am start -W --activity-clear-task -n ${context.packageName}/.PageActivity --es text '$text'")
+        eventually { assertTrue("the page does not show \"$text\"", device.hasObject(By.text(text))) }
         SystemClock.sleep(1500)
         sh("input keyevent SYSRQ")
     }
