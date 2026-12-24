@@ -53,18 +53,33 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Nomor kodenya di atas semua rilis, supaya bisa dipasang sebagai update.
       - name: Build APK yang sama dengan rilis (ARM saja)
         run: |
           mkdir apk
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease -PversionCode=1000000 --stacktrace
           cp app/build/outputs/apk/release/app-release.apk apk/app-release-arm.apk
 
       # Emulator di sini memakai prosesor x86_64, jadi kode untuk itu ikut dimasukkan. Sisanya sama persis.
       - name: Build APK untuk emulator dan tesnya
         run: |
-          ./gradlew :app:assembleRelease :e2e:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest -PemulatorAbi --stacktrace
+          ./gradlew :app:assembleRelease :e2e:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest \
+            -PversionCode=1000000 -PemulatorAbi --stacktrace
           cp app/build/outputs/apk/release/app-release.apk e2e/build/outputs/apk/release/e2e-release.apk apk/
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/
+
+      # Tes update memasang versi ini dulu, lalu versi baru di atasnya. Kunci aslinya cuma ada waktu rilis, jadi yang ini memakai kunci uji juga.
+      - name: Ambil versi yang sudah dirilis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          gh release download --repo Ryhandd/SearchScreenshot --pattern '*.apk' --output lama.apk
+          # Gradle menaruh kunci uji di sini. Di komputer biasa tempatnya ~/.android.
+          for KUNCI in "$XDG_CONFIG_HOME/.android/debug.keystore" ~/.android/debug.keystore; do [ -f "$KUNCI" ] && break; done
+          "$TOOLS/apksigner" sign --ks "$KUNCI" --ks-pass pass:android --v4-signing-enabled false --out apk/app-lama-arm.apk lama.apk
+          "$TOOLS/aapt2" dump badging apk/app-lama-arm.apk | grep '^package'
+          for apk in apk/app-lama-arm.apk apk/app-release-arm.apk; do "$TOOLS/apksigner" verify --print-certs "$apk" | grep 'SHA-256'; done
           ls -l apk
 
       - name: Pastikan tidak ada izin internet

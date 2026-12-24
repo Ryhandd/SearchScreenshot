@@ -156,6 +156,25 @@ if part 3; then
   fi
 fi
 
+if part 4; then
+  say "Update dari versi yang sudah dirilis"
+  adb uninstall "$APP" >/dev/null
+  if [ "$API" = 30 ]; then
+    row UpdateTest "" "dilewati, penerjemah ARM di emulator Android 11 rusak"
+  elif adb install "$APKS/app-lama-arm.apk"; then
+    run sebelum-update "$RUNNER" -e class "$APP.e2e.UpdateTest#lastReleaseIsInUse"
+    if adb install -r "$APKS/app-release-arm.apk"; then
+      run sesudah-update "$RUNNER" -e class "$APP.e2e.UpdateTest#thisVersionGoesOnFromThere"
+    else
+      FAILED=1
+      row UpdateTest "" "**TIDAK BISA DIPASANG DI ATAS VERSI LAMA**"
+    fi
+  else
+    FAILED=1
+    row UpdateTest "" "**VERSI LAMA TIDAK BISA DIPASANG**"
+  fi
+fi
+
 say "Mengambil hasil"
 adb pull "/data/media/0/Android/data/$APP.e2e/files/hasil" "$OUT/gambar" >/dev/null
 CRASHES="$(grep -E -A 25 "FATAL EXCEPTION|ANR in $APP( |\$)|>>> $APP <<<" "$OUT/logcat.txt")"
