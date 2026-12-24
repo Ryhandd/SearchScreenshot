@@ -58,17 +58,21 @@ class ScanService : Service() {
     }
 
     private suspend fun follow() {
-        var shown: Scanner.State? = null
+        var last: Scanner.State? = null
+        var seen = false
         var quiet = 0
         // One run may be followed by the next, so a single look is not enough.
         while (quiet < 3) {
             val state = scanner.state.value
             if (state.running) quiet = 0 else quiet++
-            if (state.running && state != shown) {
+            if (state.running && state != last) {
                 // Only for as long as it gets ahead. A scan that hangs must not drain the battery.
                 awake.acquire(AWAKE_MILLIS)
-                notifications.notify(NOTIFICATION, notification(state))
-                shown = state
+                // Whoever swiped it away does not want to see it again a second later.
+                val shown = notifications.activeNotifications.any { it.id == NOTIFICATION }
+                if (shown || !seen) notifications.notify(NOTIFICATION, notification(state))
+                seen = seen || shown
+                last = state
             }
             delay(1_000)
         }

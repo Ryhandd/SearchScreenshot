@@ -14,6 +14,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.util.regex.Pattern
+import kotlin.random.Random
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
@@ -51,6 +52,16 @@ object Phone {
         val shot = pictureIfAllowed() ?: return
         File(results, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    /** Shows a page with [text] on it and presses Android's own screenshot key. */
+    fun takeScreenshotOf(text: String) {
+        sh("am start -W -n ${context.packageName}/.PageActivity --es text '$text'")
+        SystemClock.sleep(1500)
+        sh("input keyevent SYSRQ")
+    }
+
+    /** Letters that cannot be mistaken for each other. */
+    fun randomCode() = List(7) { "BDEHKMNPRTX"[Random.nextInt(11)] }.joinToString("")
 
     fun clipboard(): String {
         Inbox.clipboard = null

@@ -1,8 +1,6 @@
 package com.ryhandd.searchscreenshot.e2e
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlin.random.Random
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -31,12 +29,10 @@ class BackgroundTest {
     }
 
     private fun takeScreenshotAndWait() {
-        val code = randomCode()
-        Phone.sh("am start -W -n ${Phone.context.packageName}/.PageActivity --es text 'Kode booking $code'")
-        SystemClock.sleep(1500)
+        val code = Phone.randomCode()
         assertFalse(Sss.hasRead(code.lowercase()))
         assertFalse("nobody may have opened the app for this test", Sss.isOpen())
-        Phone.sh("input keyevent SYSRQ")
+        Phone.takeScreenshotOf("Kode booking $code")
         eventually(120) { assertTrue("the new screenshot was not read in the background", Sss.hasRead(code.lowercase())) }
 
         Phone.device.pressHome()
@@ -62,10 +58,5 @@ class BackgroundTest {
         // Nothing of the app has to be alive. Android may wake it again at any time, because it goes through all photos after a start.
         Phone.sh("am kill ${Sss.ID}; sleep 1; pid=$(pidof ${Sss.ID}) && kill -9 \$pid")
         takeScreenshotAndWait()
-    }
-
-    private companion object {
-        /** Letters that cannot be mistaken for each other. */
-        fun randomCode() = List(7) { "BDEHKMNPRTX"[Random.nextInt(11)] }.joinToString("")
     }
 }

@@ -75,14 +75,20 @@ class EngineTest {
         }
     }
 
-    /** The page as it ends up in the index: read thoroughly at once, and read quickly first and checked later. */
-    private suspend fun bothWays(uri: Uri): List<Page> {
-        val draft = ocr.read(uri, thorough = false)
-        val checked = ocr.check(uri, draft)
-        assertTrue("nothing was left to check", draft.doubtful.isNotEmpty())
-        assertEquals(emptyList<Int>(), checked.doubtful)
-        assertEquals("a check only changes what a line says", draft.page.lines.size, checked.page.lines.size)
-        return listOf(ocr.read(uri).page, checked.page)
+    /** Reads an image like a few new ones, and like one of many: quickly first, and checked later. Both have to give the same. */
+    private suspend fun bothWays(uri: Uri): Page {
+        val atOnce = ocr.read(uri)
+        val quick = ocr.read(uri, thorough = false)
+        assertTrue("nothing was left to check", quick.doubtful.isNotEmpty())
+        val stored = ShotDb(context, null).use { db ->
+            db.sync(listOf(found(1)))
+            db.save(db.next()!!, quick)
+            db.next()!!.draft!!
+        }
+        val checked = ocr.check(uri, stored)
+        assertEquals(atOnce.page.text, checked.page.text)
+        assertEquals(atOnce, checked)
+        return checked.page
     }
 
     /** Left and right have to fit to the letter. Above and below there is only empty space. */
@@ -127,15 +133,14 @@ class EngineTest {
         // In the first strip, in the middle and in the last one.
         for (i in listOf(3, 70, 140)) drawing.text("wa.me/628123456783", 760f, 100f + i * 82f, 28f)
 
-        for (page in bothWays(drawing.save("panjang.png"))) {
-            assertEquals(12_000, page.height)
-            val texts = page.lines.map { it.text }
-            val wrong = (0 until count).filter { i -> texts.count { "nomor ${first + i} sudah" in it } != 1 }
-            assertTrue("lines that are not there exactly once: ${wrong.map { it + first }}", wrong.isEmpty())
-            assertEquals(page.text, 3, texts.count { "wa.me/628123456783" in it })
-            val last = Matcher.find(page, Query.parse("${first + count - 1}")).single()
-            assertTrue("$last", abs(last.bottom - (100 + (count - 1) * 82)) < 30)
-        }
+        val page = bothWays(drawing.save("panjang.png"))
+        assertEquals(12_000, page.height)
+        val texts = page.lines.map { it.text }
+        val wrong = (0 until count).filter { i -> texts.count { "nomor ${first + i} sudah" in it } != 1 }
+        assertTrue("lines that are not there exactly once: ${wrong.map { it + first }}", wrong.isEmpty())
+        assertEquals(page.text, 3, texts.count { "wa.me/628123456783" in it })
+        val last = Matcher.find(page, Query.parse("${first + count - 1}")).single()
+        assertTrue("$last", abs(last.bottom - (100 + (count - 1) * 82)) < 30)
     }
 
     /** Read only once, some of these came out as "examnple.com", "VWITA", "3kVWmNz9" or "wa.me/6281 23456789". */
@@ -163,7 +168,7 @@ class EngineTest {
             dark to Drawing(1080, 900, Color.rgb(17, 27, 33), Color.rgb(233, 237, 239)),
         )) {
             lines.forEachIndexed { i, (size, text) -> drawing.text(text, 60f, 120f + i * 110, size) }
-            for (page in bothWays(drawing.save("huruf.png"))) assertEquals(lines.joinToString("\n") { it.second }, page.text)
+            assertEquals(lines.joinToString("\n") { it.second }, bothWays(drawing.save("huruf.png")).text)
         }
     }
 
@@ -173,9 +178,9 @@ class EngineTest {
         val sizes = listOf(24f, 33f, 44f)
         val drawing = Drawing(1080, 1500, Color.WHITE, Color.rgb(29, 33, 38))
         lines.flatMap { line -> sizes.map { line to it } }.forEachIndexed { i, (text, size) -> drawing.text(text, 60f, 100f + i * 92, size) }
-        for (page in bothWays(drawing.save("huruf-depan.png")))
-            for (word in listOf("ibu", "otp", "iwan", "ida", "isi", "itu", "irma", "ika", "obat"))
-                assertEquals("$word in\n${page.text}", sizes.size, Matcher.find(page, Query.parse(word)).size)
+        val page = bothWays(drawing.save("huruf-depan.png"))
+        for (word in listOf("ibu", "otp", "iwan", "ida", "isi", "itu", "irma", "ika", "obat"))
+            assertEquals("$word in\n${page.text}", sizes.size, Matcher.find(page, Query.parse(word)).size)
     }
 
     @Test fun imageWithoutTextGivesAnEmptyPage() = runBlocking {
@@ -196,7 +201,8 @@ class EngineTest {
     private fun found(id: Long, taken: Long = id * 1000, modified: Long = 1) =
         Found(id, "Screenshot_$id.png", taken, modified, 1000, 1080, 2400)
 
-    private fun ShotDb.save(id: Long, page: Page, vararg doubtful: Int) = save(Pending(id, 1, null), Draft(page, doubtful.toList()))
+    private fun ShotDb.save(id: Long, page: Page, vararg doubtful: Int) =
+        save(Pending(id, 1, null), Draft(page, doubtful.associateWith { page.lines[it] }))
 
     private fun ShotDb.ids(text: String, range: DateRange? = null) = search(Query.parse(text), range).map { it.id }
 
@@ -241,9 +247,9 @@ class EngineTest {
     }
 
     @Test fun draftsCanBeSearchedAndAreCheckedWhenEverythingIsRead() = ShotDb(context, null).use { db ->
-        val draft = page("Kode OTP 112233", "dari lbu Rahma")
+        val draft = Draft(page("Kode OTP 112233", "dari lbu Rahma"), mapOf(1 to page("dari lbu Rah ma").lines.single()))
         db.sync(listOf(found(1), found(2), found(3)))
-        db.save(3, draft, 1)
+        db.save(Pending(3, 1, null), draft)
         assertEquals(Progress(total = 3, done = 1, drafts = 1), db.progress())
         assertEquals(listOf(3L), db.ids("otp"))
         assertEquals("unread ones go first", 2L, db.next()!!.id)
@@ -253,7 +259,7 @@ class EngineTest {
         db.save(1, page("aman"))
 
         val next = db.next()!!
-        assertEquals(3L to Draft(draft, listOf(1)), next.id to next.draft)
+        assertEquals(3L to draft, next.id to next.draft)
         db.save(next, Draft(page("Kode OTP 112233", "dari Ibu Rahma")))
         assertEquals(Progress(total = 3, done = 3, drafts = 0), db.progress())
         assertEquals(listOf(3L), db.ids("ibu"))

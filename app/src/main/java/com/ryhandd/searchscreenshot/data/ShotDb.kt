@@ -55,9 +55,10 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         if (oldVersion < 2) createDoubt(db)
     }
 
-    /** The lines of a draft that still have to be checked. */
-    private fun createDoubt(db: SQLiteDatabase) =
-        db.execSQL("CREATE TABLE doubt(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, lines TEXT NOT NULL)")
+    /** The lines of a draft that still have to be checked: which ones, and what the OCR saw there. */
+    private fun createDoubt(db: SQLiteDatabase) = db.execSQL(
+        "CREATE TABLE doubt(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, lines TEXT NOT NULL, data BLOB NOT NULL)",
+    )
 
     /** Brings the list in line with the media store. Returns true when anything was added, changed or removed. */
     fun sync(found: List<Found>): Boolean = write { db ->
@@ -90,15 +91,16 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
      */
     fun next(busy: Collection<Long> = emptyList(), wanted: Long? = null): Pending? =
         readableDatabase.rawQuery(
-            """SELECT s.id, s.modified, d.lines FROM shot s LEFT JOIN doubt d ON d.id=s.id
-                WHERE s.state IN ($WAITING,$DRAFT) AND s.id NOT IN (${busy.joinToString()})
-                ORDER BY s.id=${wanted ?: 0} DESC, s.state, s.tries, s.taken DESC LIMIT 1""",
+            """SELECT id, modified FROM shot WHERE state IN ($WAITING,$DRAFT) AND id NOT IN (${busy.joinToString()})
+                ORDER BY id=${wanted ?: 0} DESC, state, tries, taken DESC LIMIT 1""",
             null,
-        ).use { c ->
-            if (!c.moveToFirst()) return null
-            val id = c.getLong(0)
-            val doubtful = c.getString(2)?.split(",")?.map(String::toInt)
-            Pending(id, c.getLong(1), doubtful?.let { lines -> page(id)?.let { Draft(it, lines) } })
+        ).use { if (it.moveToFirst()) Pending(it.getLong(0), it.getLong(1), draft(it.getLong(0))) else null }
+
+    private fun draft(id: Long): Draft? =
+        readableDatabase.rawQuery("SELECT p.data, d.lines, d.data FROM doubt d JOIN page p ON p.id=d.id WHERE d.id=$id", null).use {
+            if (!it.moveToFirst()) return null
+            val places = it.getString(1).split(",").map(String::toInt)
+            Draft(PageCodec.decode(it.getBlob(0)), places.zip(PageCodec.decode(it.getBlob(2)).lines).toMap())
         }
 
     /** Does nothing when the screenshot was deleted or changed while it was being read. */
@@ -113,7 +115,11 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
             db.replaceOrThrow("content", null, ContentValues().apply { put("id", id); put("search", Norm.searchText(result.page)) })
             db.replaceOrThrow("page", null, ContentValues().apply { put("id", id); put("data", PageCodec.encode(result.page)) })
             if (checked) db.delete("doubt", "id=$id", null)
-            else db.replaceOrThrow("doubt", null, ContentValues().apply { put("id", id); put("lines", result.doubtful.joinToString(",")) })
+            else db.replaceOrThrow("doubt", null, ContentValues().apply {
+                put("id", id)
+                put("lines", result.doubtful.keys.joinToString(","))
+                put("data", PageCodec.encode(result.page.copy(lines = result.doubtful.values.toList())))
+            })
         }
     }
 

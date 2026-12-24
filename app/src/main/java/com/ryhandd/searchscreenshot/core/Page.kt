@@ -52,8 +52,11 @@ data class Page(val width: Int, val height: Int, val lines: List<Line>) {
     }
 }
 
-/** What reading a screenshot gave. The [doubtful] lines of the [page], by their index, were only read once and may have mistakes. */
-data class Draft(val page: Page, val doubtful: List<Int> = emptyList())
+/**
+ * What reading a screenshot gave. The [doubtful] lines were only read once and may have mistakes. They are listed by their
+ * index in the [page], just as the OCR saw them: a check that starts from the tidied line does not read as well.
+ */
+data class Draft(val page: Page, val doubtful: Map<Int, Line> = emptyMap())
 
 /** Compact binary form of a [Page] for the database: about 16 bytes per word. */
 object PageCodec {

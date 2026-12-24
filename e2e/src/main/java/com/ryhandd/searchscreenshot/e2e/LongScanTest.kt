@@ -3,6 +3,7 @@ package com.ryhandd.searchscreenshot.e2e
 import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import java.io.File
 import org.junit.After
@@ -55,7 +56,7 @@ class LongScanTest {
         assertEquals("IDLE", Phone.sh("dumpsys deviceidle get deep"))
         val lock = Phone.sh("dumpsys power").lines().firstOrNull { "'${Sss.ID}:scan'" in it }
         assertTrue("the phone may stop the processor at any time: $lock", lock != null && "PARTIAL_WAKE_LOCK" in lock && "DISABLED" !in lock)
-        val before = checkNotNull(notification())
+        val before = checkNotNull(notification()) { "the notification is gone" }
         SystemClock.sleep(15_000)
         val after = notification()
         assertTrue("nothing happened while the phone was asleep: $before, then $after", after == null || after.isAheadOf(before))
@@ -75,6 +76,44 @@ class LongScanTest {
         Sss.waitUntilRead(Sample.MANY)
         Sss.type("sepatu")
         Sss.summary("${Sample.MANY / 10 * 7} screenshot cocok")
+    }
+
+    @Test fun newScreenshotsDoNotWaitForTheOldOnes() {
+        startWithManyScreenshots(notifications = true)
+        Sss.leave()
+        val during = Phone.randomCode()
+        Phone.takeScreenshotOf("Kode booking $during")
+        eventually(30) { assertTrue("the new screenshot was not read", Sss.hasRead(during.lowercase())) }
+        val then = checkNotNull(notification()) { "everything was done already" }
+        assertTrue("$then, so it may just have been its turn", then.reading && then.done < Sample.MANY * 2 / 3)
+
+        // Afterwards everything is as before: no service and no notification, only a job that waits for the next one.
+        eventually(300) { assertFalse("the service does not end", isStaying()) }
+        Sss.loseProcess()
+        val after = Phone.randomCode()
+        Phone.takeScreenshotOf("Kode booking $after")
+        eventually(120) { assertTrue("nothing is waiting for new screenshots any more", Sss.hasRead(after.lowercase())) }
+        assertFalse(isStaying())
+    }
+
+    @Test fun notificationStaysAwayOnceItIsSwipedAway() {
+        assumeTrue("Android 14 brought this possibility", Build.VERSION.SDK_INT >= 34)
+        startWithManyScreenshots(notifications = true)
+        Sss.leave()
+        eventually(15) { assertEquals("Membaca teks di screenshot", notification()?.title) }
+        Phone.sh("cmd statusbar expand-notifications")
+        eventually(20) {
+            val spot = Phone.device.findObject(By.text("Membaca teks di screenshot"))?.visibleCenter
+                ?: throw AssertionError("the notification is not on the screen")
+            Phone.device.swipe(spot.x, spot.y, Phone.device.displayWidth - 1, spot.y, 10)
+            SystemClock.sleep(1500)
+            assertNull(notification())
+        }
+        repeat(5) {
+            SystemClock.sleep(1000)
+            assertNull("the notification is back", notification())
+        }
+        assertTrue("reading ended as well", isStaying())
     }
 
     /** Android 15 and later stop such a service after six hours a day, and the app with it if it does not react. */

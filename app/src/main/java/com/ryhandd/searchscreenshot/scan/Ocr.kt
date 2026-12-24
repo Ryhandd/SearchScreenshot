@@ -60,24 +60,23 @@ class Ocr(private val context: Context) : AutoCloseable {
     /** Reads an image. Unless it has to be [thorough], doubtful lines are only pointed out, which saves about half of the time. */
     suspend fun read(uri: Uri, thorough: Boolean = true): Draft {
         val lines = ArrayList<Line>()
-        val doubtful = ArrayList<Int>()
+        val doubtful = LinkedHashMap<Int, Line>()
         val size = eachStrip(uri) { bitmap, top, rows ->
             for (found in detect(bitmap)) {
                 if (found.line.box.centerY + top !in rows) continue
-                if (!found.sure && !thorough) doubtful += lines.size
+                if (!found.sure && !thorough) doubtful[lines.size] = found.line.down(top)
                 lines += snapped(if (found.sure || !thorough) found.line else settled(found.line, bitmap), bitmap).down(top)
             }
         }
         return Draft(Page(size.width, size.height, lines), doubtful)
     }
 
-    /** Checks the doubtful lines of a [draft] of the same image. */
+    /** Checks the doubtful lines of a [draft] of the same image. The result is what reading it thoroughly would have given. */
     suspend fun check(uri: Uri, draft: Draft): Draft {
-        val before = draft.page.lines
-        val lines = before.toMutableList()
-        eachStrip(uri, { rows -> draft.doubtful.any { before[it].box.centerY in rows } }) { bitmap, top, rows ->
-            for (i in draft.doubtful) {
-                if (before[i].box.centerY in rows) lines[i] = snapped(settled(before[i].down(-top), bitmap), bitmap).down(top)
+        val lines = draft.page.lines.toMutableList()
+        eachStrip(uri, { rows -> draft.doubtful.values.any { it.box.centerY in rows } }) { bitmap, top, rows ->
+            for ((i, line) in draft.doubtful) {
+                if (line.box.centerY in rows) lines[i] = snapped(settled(line.down(-top), bitmap), bitmap).down(top)
             }
         }
         return Draft(draft.page.copy(lines = lines))
