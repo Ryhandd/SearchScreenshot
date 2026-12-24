@@ -1,8 +1,11 @@
 package com.ryhandd.searchscreenshot.e2e
 
+import android.graphics.Rect
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.Direction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,17 +34,9 @@ class LooksTest {
         walk("huruf-besar")
     }
 
-    /** 720 by 1612 pixels, like many affordable phones. */
     @Test fun smallScreen() {
         Sss.ready()
-        try {
-            Phone.sh("wm size 720x1612; wm density 320")
-            SystemClock.sleep(3000)
-            walk("layar-kecil")
-        } finally {
-            Phone.sh("wm size reset; wm density reset")
-            SystemClock.sleep(2000)
-        }
+        Phone.onASmallScreen { walk("layar-kecil") }
     }
 
     /** Turning the phone keeps the search, and the wide screen is put to use. */
@@ -96,10 +91,62 @@ class LooksTest {
         Phone.keep("$name-6-tidak-ketemu")
         Sss.tap("clear")
 
+        // Several at once, and the favourites.
+        Sss.summary("${Sample.entries.size} screenshot")
+        eventually { Sss.all("thumbnail").also { assertTrue("the gallery is empty", it.size > 2) } }[1].longClick()
+        eventually { assertTrue(Sss.has("selected")) }
+        Sss.all("thumbnail")[2].click()
+        SystemClock.sleep(800)
+        Phone.keep("$name-8-pilih")
+        Sss.tap("star")
+        eventually { assertFalse(Sss.has("selected")) }
+        SystemClock.sleep(800)
+        Phone.keep("$name-9-galeri-favorit")
+        Sss.tap("kind_STAR")
+        Sss.summary("2 screenshot")
+        SystemClock.sleep(800)
+        Phone.keep("$name-9-tab-favorit")
+        Sss.tap("kind_ALL")
+
+        // A picture with codes, and what can be hidden before it is shared.
+        Sss.open(Sample.CAFE)
+        eventually { assertEquals(2, Sss.all("code").size) }
+        SystemClock.sleep(800)
+        Phone.keep("$name-10-kode")
+        Sss.tap("cover")
+        eventually { assertTrue(Sss.has("cover_status")) }
+        for (part in listOf(CopyTest.WIFI, CAFE_NAME)) Sss.onScreen(part).let { Phone.device.click(it.centerX(), it.centerY()) }
+        eventually { assertTrue(Sss.words("cover_status").startsWith("2 bagian ditutup")) }
+        SystemClock.sleep(500)
+        Phone.keep("$name-11-sensor")
+        Sss.tap("cover_cancel")
+        Phone.device.pressBack()
+
+        Sss.tap("clear")
+        Sss.tap("search")
+        eventually { assertEquals(listOf("arabika", "sepatu"), Sss.all("history_entry").map { it.words() }) }
+        SystemClock.sleep(800)
+        Phone.keep("$name-12-riwayat")
+        Phone.device.pressBack()
+        eventually { assertFalse(Sss.has("history")) }
+
         Sss.tap("settings")
-        eventually { assertTrue(Sss.has("offline")) }
+        eventually { assertTrue(Sss.has("settings_screen")) }
         SystemClock.sleep(500)
         Phone.keep("$name-7-pengaturan")
+        Sss.reach("source")
+        SystemClock.sleep(500)
+        Phone.keep("$name-7-pengaturan-bawah")
+        Sss.reach("open_cleanup").click()
+        eventually(30) { assertTrue(Sss.has("cleanup_nothing")) }
+        SystemClock.sleep(500)
+        Phone.keep("$name-13-bersih-kembar")
+        Sss.tap("cleanup_OLD")
+        Sss.tap("cleanup_3")
+        eventually { Sss.find("thumbnail") }.click()
+        eventually { assertTrue(Sss.words("cleanup_delete"), Sss.words("cleanup_delete").startsWith("Hapus 1")) }
+        SystemClock.sleep(800)
+        Phone.keep("$name-14-bersih-lama")
         Phone.sh("am broadcast -a com.android.systemui.demo -e command exit")
     }
 
@@ -120,5 +167,8 @@ class LooksTest {
 
     private companion object {
         val SHOES = "${Sample.entries.count { it.shoes }} screenshot cocok"
+
+        /** The heading of `contoh/kafe.png`, measured in its pixels. */
+        val CAFE_NAME = Rect(66, 199, 490, 285)
     }
 }

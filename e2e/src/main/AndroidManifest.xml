@@ -36,9 +36,20 @@
             android:label="Uji Terima">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SenderActivity"
+            android:exported="true" />
+
+        <provider
+            android:name=".SenderProvider"
+            android:authorities="com.ryhandd.searchscreenshot.e2e.gambar"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

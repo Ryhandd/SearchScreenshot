@@ -1,11 +1,14 @@
 package com.ryhandd.searchscreenshot.e2e
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -16,6 +19,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.util.regex.Pattern
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
@@ -25,6 +29,9 @@ import org.junit.runner.Description
 object Phone {
 
     const val PIN = "1234"
+
+    /** The app under test in Android's list of apps to share a picture with. */
+    const val SHARE_WITH_SSS = "Baca teks (SSS)"
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context: Context = instrumentation.targetContext
@@ -128,6 +135,72 @@ object Phone {
     /** Answers that question. */
     fun confirm(yes: Boolean) =
         press(By.res(if (yes) "android:id/button1" else "android:id/button2"), "Android did not ask for a confirmation")
+
+    /** How many pictures are in Android's trash. */
+    fun inTrash(): Int {
+        val query = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, null)
+        }
+        return context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), query, null)!!.use { it.count }
+    }
+
+    /** Picks an app in Android's list of apps to share with. Returns everything that was offered up to there. */
+    fun chooseApp(name: String): Set<String> {
+        val offered = LinkedHashSet<String>()
+        eventually(40) {
+            device.findObjects(By.clazz("android.widget.TextView")).mapNotNullTo(offered) { it.text }
+            val target = device.findObject(By.text(name))
+            if (target == null) {
+                // The list can be longer than the screen.
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
+                throw AssertionError("$name is not among $offered")
+            }
+            val spot = target.visibleCenter
+            SystemClock.sleep(800)
+            assertEquals("the list of apps still moves", spot, target.visibleCenter)
+            target.click()
+        }
+        return offered
+    }
+
+    /** Shares with the stand-in for another app, and returns what arrived there. */
+    fun receive(share: () -> Unit): Inbox.Shared {
+        Inbox.shared = null
+        share()
+        val offered = chooseApp("Uji Terima")
+        assertFalse("the app offers itself: $offered", SHARE_WITH_SSS in offered)
+        return eventually(20) { Inbox.shared ?: throw AssertionError("nothing arrived") }
+    }
+
+    /** Puts a picture where another app would have saved it, and lets Android know. [path] begins at the storage that people see. */
+    fun place(path: String, picture: ByteArray) {
+        val file = File(folder, "titipan").apply { writeBytes(picture) }
+        val there = "/data/media/0/$path"
+        sh(
+            """
+            umask 0
+            mkdir -p '${there.substringBeforeLast('/')}'
+            cp '${file.path.replace("/storage/emulated/0", "/data/media/0")}' '$there'
+            chown media_rw:media_rw '$there'
+            content call --uri content://media --method scan_file --arg '/storage/emulated/0/$path'
+            """.trimIndent(),
+        )
+        val name = path.substringAfterLast('/')
+        eventually { assertTrue("Android does not know $name", name in sh("content query --uri content://media/external/images/media --projection _display_name")) }
+    }
+
+    /** 720 by 1612 pixels, like many affordable phones. */
+    fun onASmallScreen(block: () -> Unit) {
+        try {
+            sh("wm size 720x1612; wm density 320")
+            SystemClock.sleep(3000)
+            block()
+        } finally {
+            sh("wm size reset; wm density reset")
+            SystemClock.sleep(2000)
+        }
+    }
 
     fun waitForPrompt(title: String) =
         eventually(15) { assertTrue("Android did not show \"$title\"", device.hasObject(By.text(title))) }

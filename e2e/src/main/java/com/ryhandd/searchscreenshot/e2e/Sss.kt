@@ -52,11 +52,19 @@ object Sss {
         Phone.sh("pm clear $ID; pm revoke $ID ${Phone.photoPermission}")
     }
 
-    /** Where most tests begin: just started, all samples read, no lock, no filter, light like the phone. */
+    /** Where most tests begin: just started, all samples read, no lock, no favourite, nothing searched for, light like the phone. */
     fun ready() {
         cleanPhone()
         Sample.install()
-        Phone.sh("am force-stop $ID; cd $DATA/shared_prefs && rm -f lock.xml looks.xml; pm grant $ID ${Phone.photoPermission}")
+        Phone.sh(
+            """
+            am force-stop $ID
+            cd $DATA/shared_prefs && rm -f lock.xml looks.xml folders.xml history.xml
+            pm grant $ID ${Phone.photoPermission}
+            """.trimIndent(),
+        )
+        val stars = "$DATA/databases/shots.db"
+        Phone.sh("[ -f $stars ] && { sqlite3 $stars 'DELETE FROM star' || rm -f $stars*; }")
         start()
         waitUntilRead()
     }
@@ -74,6 +82,18 @@ object Sss {
             cmd role add-role-holder android.app.role.BROWSER ${Phone.context.packageName}
             """.trimIndent(),
         )
+    }
+
+    /** A file with settings of the app, or nothing when there is none. */
+    fun settings(name: String) = Phone.sh("cat $DATA/shared_prefs/$name.xml 2>/dev/null")
+
+    /** Changes such a file while the app is not running. It stays the same file, so the app may still read it. */
+    fun change(name: String, old: String, new: String) {
+        val file = "$DATA/shared_prefs/$name.xml"
+        val before = settings(name)
+        assertTrue("\"$old\" is not in $before", old in before)
+        Phone.sh("sed 's|$old|$new|' $file > /data/local/tmp/sss.xml; cat /data/local/tmp/sss.xml > $file")
+        assertTrue(settings(name), new in settings(name))
     }
 
     /** All screenshots are listed and the progress bar is gone, twice in a row. */
@@ -119,6 +139,18 @@ object Sss {
 
     fun tap(tag: String) = eventually { find(tag).click() }
 
+    /** Scrolls until an element can be seen, if that is necessary: a few times down, and then back up again. */
+    fun reach(tag: String): UiObject2 {
+        var swipes = 0
+        return eventually(30) {
+            if (!has(tag)) {
+                val (from, to) = if (swipes++ / 5 % 2 == 0) 2 to 1 else 1 to 2
+                device.swipe(device.displayWidth / 2, device.displayHeight * from / 3, device.displayWidth / 2, device.displayHeight * to / 3, 20)
+            }
+            find(tag)
+        }
+    }
+
     fun tapText(text: String) = eventually {
         (device.findObject(By.text(text)) ?: throw AssertionError("\"$text\" is not on the screen")).click()
     }
@@ -129,6 +161,14 @@ object Sss {
     fun type(text: String) = eventually { find("search").text = text }
 
     fun summary(expected: String, seconds: Int = 15) = eventually(seconds) { assertEquals(expected, words("summary")) }
+
+    /** What a list shows of [sample], as far as it is on the screen. */
+    fun thumbnail(sample: Sample): UiObject2 =
+        all("thumbnail").find { sample.fullTime in it.spoken() } ?: throw AssertionError("${sample.name} is not on the screen")
+
+    /** The samples on the screen, in the order they are shown. */
+    fun shown(which: (UiObject2) -> Boolean = { true }): List<Sample> =
+        all("thumbnail").filter(which).mapNotNull { one -> one.spoken().let { words -> Sample.entries.find { it.fullTime in words } } }
 
     /** Searches for a word that only [sample] contains and opens it. */
     fun open(sample: Sample) {

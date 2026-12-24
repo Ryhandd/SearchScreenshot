@@ -1,10 +1,6 @@
 package com.ryhandd.searchscreenshot.e2e
 
-import android.content.ContentResolver
 import android.graphics.Rect
-import android.os.Bundle
-import android.os.SystemClock
-import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
@@ -85,45 +81,23 @@ class DetailTest {
 
     @Test fun sharesTheImageItself() {
         Sss.open(Sample.BANK)
-        Inbox.shared = null
-        Sss.tap("share")
-        eventually(40) {
-            val target = device.findObject(By.text("Uji Terima"))
-            if (target == null) {
-                // The list of apps can be longer than the screen.
-                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
-                throw AssertionError("the receiving app is not offered")
-            }
-            val spot = target.visibleCenter
-            SystemClock.sleep(800)
-            assertEquals("the list of apps still moves", spot, target.visibleCenter)
-            target.click()
-        }
-        val shared = eventually(15) { Inbox.shared ?: throw AssertionError("nothing arrived") }
+        val shared = Phone.receive { Sss.tap("share") }
         assertEquals("image/*", shared.type)
         assertTrue("the receiver has no permission of its own to read it", shared.allowed)
-        assertArrayEquals(Sample.BANK.bytes(), shared.bytes)
+        assertArrayEquals(Sample.BANK.bytes(), shared.pictures.single())
     }
 
     // ---- trash ----
 
-    private fun inTrash(): Int {
-        val query = Bundle().apply {
-            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, null)
-        }
-        return Phone.context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), query, null)!!.use { it.count }
-    }
-
     @Test fun movesToTheTrashAndBack() {
         Sss.open(Sample.TIMETABLE)
-        assertEquals(0, inTrash())
+        assertEquals(0, Phone.inTrash())
 
         // Saying no changes nothing.
         Sss.tap("delete")
         Phone.confirm(false)
         eventually { assertTrue(Sss.has("picture")) }
-        assertEquals(0, inTrash())
+        assertEquals(0, Phone.inTrash())
 
         Sss.tap("delete")
         Phone.waitForConfirmation()
@@ -132,12 +106,12 @@ class DetailTest {
         Sss.summary("0 screenshot cocok")
         eventually { assertTrue(device.hasObject(By.text("Dipindah ke sampah"))) }
         Phone.keep("sampah-urungkan")
-        assertEquals("the file has to be in Android's trash, not gone", 1, inTrash())
+        assertEquals("the file has to be in Android's trash, not gone", 1, Phone.inTrash())
 
         Sss.tapText("Urungkan")
         Phone.confirm(true)
         Sss.summary("1 screenshot cocok", 40)
-        assertEquals(0, inTrash())
+        assertEquals(0, Phone.inTrash())
         Sss.tap("clear")
         Sss.summary("${Sample.entries.size} screenshot")
     }

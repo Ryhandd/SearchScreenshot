@@ -3,7 +3,7 @@
 #
 #   e2e/jalankan.sh <android api> <folder with the APKs> <folder for the results> [part]
 #
-# Parts 1, 2 and 3 take about as long as each other, so CI runs them side by side. Without a part, all of them run.
+# CI runs the parts 1 to 5 side by side, because one after the other they take most of an hour. Without a part, all of them run.
 # Needs a Linux machine with KVM and the Android SDK, which is what GitHub's runners are.
 set -uo pipefail
 
@@ -11,7 +11,7 @@ API="$1"
 APKS="$2"
 OUT="$3"
 PART="${4:-}"
-[[ "$PART" =~ ^[123]?$ ]] || { echo "There is no part $PART"; exit 1; }
+[[ "$PART" =~ ^[1-5]?$ ]] || { echo "There is no part $PART"; exit 1; }
 APP=com.ryhandd.searchscreenshot
 IMAGE="system-images;android-$API;google_apis;x86_64"
 export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
@@ -115,7 +115,9 @@ RUNNER="$APP.e2e/androidx.test.runner.AndroidJUnitRunner"
 classes=()
 part 1 && classes+=(FirstStartTest SearchTest FilterTest DetailTest BackgroundTest)
 part 2 && classes+=(LongScanTest)
-part 3 && classes+=(LockTest LooksTest ThemeTest)
+part 3 && classes+=(LockTest LooksTest)
+part 4 && classes+=(PickTest SwipeTest CopyTest CoverTest)
+part 5 && classes+=(HistoryTest FolderTest ReceiveTest CleanupTest ThemeTest)
 for class in "${classes[@]}"; do
   run "$class" "$RUNNER" -e class "$APP.e2e.$class"
 done

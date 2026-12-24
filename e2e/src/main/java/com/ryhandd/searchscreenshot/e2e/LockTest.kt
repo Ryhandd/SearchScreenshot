@@ -106,6 +106,51 @@ class LockTest {
         assertTrue("the check of the recent apps does not work", contentInRecentApps("kunci-6-aplikasi-terakhir-tanpa-kunci"))
     }
 
+    /** Whoever only answers a message in between does not want to show a finger every time. */
+    @Test fun staysOpenForAsLongAsWanted() {
+        setPhonePin()
+        Sss.tap("settings")
+        assertFalse("there is nothing to put off yet", Sss.has("lock_delay_0"))
+        Sss.tap("lock_switch")
+        Phone.enterPin(ON)
+        eventually { assertTrue("at first it has to lock right away", Sss.find("lock_delay_0").isChecked) }
+        Sss.tap("lock_delay_60")
+        eventually { assertTrue(Sss.find("lock_delay_60").isChecked) }
+        Phone.keep("kunci-7-jeda")
+        Phone.onASmallScreen {
+            Sss.reach("lock_delay_900")
+            Phone.keep("kunci-7-jeda-layar-kecil")
+        }
+        Sss.leave()
+        Sss.start()
+        eventually { assertTrue("it locked long before the minute was over", Sss.has("settings_screen")) }
+        // The list of recent apps shows nothing all the same.
+        device.pressBack()
+        Sss.summary("${Sample.entries.size} screenshot")
+        assertFalse("recent apps show the content of the app", contentInRecentApps("kunci-8-aplikasi-terakhir-dengan-jeda"))
+
+        // A minute is long for a test. From here on it is ten seconds. A new process always starts locked.
+        Sss.loseProcess()
+        Sss.change("lock", "value=\"60\"", "value=\"10\"")
+        Sss.start()
+        Phone.enterPin(OPEN)
+        Sss.summary("${Sample.entries.size} screenshot", 20)
+        Sss.leave()
+        Sss.start()
+        eventually { assertTrue("it locked too early", Sss.has("gallery")) }
+        Sss.leave()
+        SystemClock.sleep(10_000)
+        Sss.start()
+        Phone.cancelPrompt(OPEN)
+        eventually { assertTrue("it is still open", Sss.has("locked")) }
+        assertNothingElseIsVisible()
+
+        // Reading a picture from another app works without a finger, because nothing of this one can be seen there.
+        SenderActivity.send(Drawing("Kode pesanan Pelangi").bitmap.png())
+        eventually(20) { assertTrue("Pelangi" in Sss.find("picture").spoken()) }
+        for (tag in listOf("search", "gallery", "thumbnail", "strips", "summary", "settings_screen", "neighbour")) assertFalse(tag, Sss.has(tag))
+    }
+
     /** Opens the recent apps from the home screen and looks for the blue of the newest screenshot in the gallery. */
     private fun contentInRecentApps(name: String): Boolean {
         SystemClock.sleep(1500) // the pictures in the gallery

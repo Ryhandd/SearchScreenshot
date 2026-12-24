@@ -1,6 +1,7 @@
 package com.ryhandd.searchscreenshot.e2e
 
 import android.content.res.Resources
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
@@ -59,6 +60,8 @@ class ThemeTest {
         looks(dark = true)
         choose("PHONE")
         looks(dark = false)
+        phone(dark = true)
+        looks(dark = true)
     }
 
     @Test fun lightOnADarkPhone() {
@@ -84,11 +87,11 @@ class ThemeTest {
             Sss.tap("settings")
             choose(if (dark) "DARK" else "LIGHT")
             looks(dark)
-            val name = if (dark) "tema-6-pembuka-gelap" else "tema-7-pembuka-terang"
-            val seen = coloursOfAStart(name)
-            val list = seen.joinToString { hex(it) }
-            assertTrue("the start was not seen, only $list", seen.any { near(it, paper(dark)) })
-            assertFalse("the start flashes: $list", seen.any { near(it, paper(!dark)) })
+            val start = watchAStart(if (dark) "tema-6-pembuka-gelap" else "tema-7-pembuka-terang")
+            val list = start.colours.joinToString { hex(it) }
+            assertTrue("the start was not seen, only $list", start.colours.any { near(it, paper(dark)) })
+            assertFalse("the start flashes: $list", start.colours.any { near(it, paper(!dark)) })
+            assertTrue("the clock cannot be read behind the icon, only ${start.clock} pixels stand out", start.clock > READABLE)
         }
     }
 
@@ -110,33 +113,53 @@ class ThemeTest {
         assertTrue("the app is ${hex(paper)}", near(paper, paper(dark)))
         val behindTheButtons = screen.mainColour(Rect(0, h - 40, w, h)).first
         assertEquals("behind the buttons of Android it is ${hex(behindTheButtons)}", dark, Color.luminance(behindTheButtons) < 0.5f)
+        val clock = clock(screen, paper)
+        assertTrue("the clock cannot be read, only $clock pixels stand out", clock > READABLE)
+    }
+
+    /** How many pixels stand out from the [paper] where Android shows the time. */
+    private fun clock(screen: Bitmap, paper: Int): Int {
         var clock = 0
-        for (y in 0 until statusBar) for (x in 0 until w / 2) {
+        for (y in 0 until statusBar) for (x in 0 until screen.width / 2) {
             if (abs(Color.luminance(screen.getPixel(x, y)) - Color.luminance(paper)) > 0.4f) clock++
         }
-        assertTrue("the clock cannot be read, only $clock pixels stand out", clock > 60)
+        return clock
     }
 
     private fun isDark(where: Rect) = Color.luminance(Phone.picture().mainColour(where).first) < 0.5f
 
-    /** Every colour that filled the screen while the app was starting. */
-    private fun coloursOfAStart(name: String): List<Int> {
+    /** Every colour that filled the screen while the app was starting, and how well the clock could be read above its icon. */
+    private class Start(val colours: List<Int>, val clock: Int)
+
+    private fun watchAStart(name: String): Start {
         Phone.sh("am force-stop ${Sss.ID}")
         SystemClock.sleep(1500)
         Phone.sh("am start -n ${Sss.ID}/.ui.MainActivity >/dev/null 2>&1 &")
         val seen = ArrayList<Int>()
+        var clock = 0
         val end = SystemClock.uptimeMillis() + 5000
         while (SystemClock.uptimeMillis() < end) {
             val screen = Phone.pictureRightNow() ?: continue
             val (colour, share) = screen.mainColour()
-            if (share < 0.8f || seen.any { near(it, colour) }) continue
+            if (share < 0.8f) continue
+            // The first screen of the app is empty for a moment too, but it has no icon in the middle.
+            val middle = Rect(screen.width / 3, screen.height * 2 / 5, screen.width * 2 / 3, screen.height * 3 / 5)
+            val readable = if (screen.yellow(middle).count > 1000) clock(screen, colour) else 0
+            if (readable > clock) {
+                clock = readable
+                Phone.keep("$name-jam", screen)
+            }
+            if (seen.any { near(it, colour) }) continue
             seen += colour
             Phone.keep("$name-${seen.size}", screen)
         }
-        return seen
+        return Start(seen, clock)
     }
 
     private companion object {
+        /** So many pixels of a clock that can be read stand out at least. */
+        const val READABLE = 60
+
         fun paper(dark: Boolean) = if (dark) 0xFF14171C.toInt() else 0xFFF7F9FB.toInt()
 
         fun near(a: Int, b: Int) =

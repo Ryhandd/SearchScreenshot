@@ -1,6 +1,9 @@
 package com.ryhandd.searchscreenshot.e2e
 
+import android.content.ContentUris
 import android.content.ContentValues
+import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.MediaStore.Images.Media
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -13,7 +16,7 @@ import org.junit.Assert.assertEquals
  * The made-up screenshots in `e2e/contoh`, named the way different phones name theirs.
  * Their ages lie right on and right behind the edges of the date filter.
  *
- * @param unique a word that no other sample contains
+ * @param unique a word that no other sample contains. The one of the café is in a QR code.
  */
 enum class Sample(
     val file: String,
@@ -31,6 +34,7 @@ enum class Sample(
     SHOP("web.png", 6, "21:40", "LINK", "keranjang", true, { "Screenshot ${it.stamp("yyyy-MM-dd")} at ${it.stamp("HH.mm.ss")}.png" }),
     SEMINAR("seminar.jpg", 7, "10:05", "LINK", "sertifikat", false, { "Screenshot_${it.stamp("yyyy-MM-dd-HH-mm-ss")}-91.jpg" }),
     NOTES("catatan.png", 12, "08:30", null, "futsal", true, { "Screenshot_${it.stamp("yyyyMMdd-HHmmss")}.png" }),
+    CAFE("kafe.png", 20, "12:15", "LINK", "arabika", false, { "Screenshot_${it.stamp("yyyyMMdd-HHmmss")}.png" }),
     STORE("struk.png", 29, "16:44", "TRANSACTION", "kembalian", false, { "Screenshot_${it.stamp("yyyyMMdd_HHmmss")}.png" }),
     TIMETABLE("jadwal.png", 30, "07:15", null, "statistika", false, { "Screenshot_${it.stamp("yyyyMMdd-HHmmss")}.png" }),
     GAME("gim.jpg", 45, "22:10", null, "hadiah", true, { "Screenshot_${it.stamp("yyyyMMdd_HHmmss")}_Gim.jpg" }),
@@ -55,7 +59,25 @@ enum class Sample(
         assertEquals("$fileName was not deleted", 1, gone)
     }
 
-    private fun save(fileName: String = this.fileName) {
+    /** What is stored on the phone right now. */
+    fun stored(): ByteArray {
+        val resolver = Phone.context.contentResolver
+        val id = resolver.query(Media.EXTERNAL_CONTENT_URI, arrayOf(Media._ID), "${Media.DISPLAY_NAME} = ?", arrayOf(fileName), null)
+            ?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: throw AssertionError("$fileName is gone")
+        return checkNotNull(resolver.openInputStream(ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, id))).use { it.readBytes() }
+    }
+
+    /**
+     * Saves one more screenshot of the same thing, or of what became of it, and returns its [fullTime]. The next test that
+     * wants only the samples removes it.
+     */
+    fun again(daysAgo: Long, picture: ByteArray = bytes()): String {
+        val taken = LocalDate.now().minusDays(daysAgo).atTime(LocalTime.parse(time))
+        save("Screenshot_${taken.stamp("yyyyMMdd-HHmmss")}.${file.substringAfter('.')}", picture)
+        return taken.stamp("d MMM yyyy, HH.mm")
+    }
+
+    private fun save(fileName: String = this.fileName, picture: ByteArray = bytes()) {
         val resolver = Phone.context.contentResolver
         val row = ContentValues().apply {
             put(Media.DISPLAY_NAME, fileName)
@@ -64,7 +86,7 @@ enum class Sample(
             put(Media.IS_PENDING, 1)
         }
         val uri = checkNotNull(resolver.insert(Media.EXTERNAL_CONTENT_URI, row)) { "Cannot save $file" }
-        checkNotNull(resolver.openOutputStream(uri)).use { it.write(bytes()) }
+        checkNotNull(resolver.openOutputStream(uri)).use { it.write(picture) }
         resolver.update(uri, ContentValues().apply { put(Media.IS_PENDING, 0) }, null, null)
     }
 
@@ -77,7 +99,7 @@ enum class Sample(
 
         /** What piles up on a phone over the months: copies of the smaller samples, one per minute. */
         fun installMany() {
-            val small = entries - TERMS - PICTURE
+            val small = entries - TERMS - PICTURE - CAFE
             install(
                 List(MANY) { i ->
                     val sample = small[i % small.size]
@@ -87,6 +109,9 @@ enum class Sample(
         }
 
         private fun install(files: List<Pair<String, Sample>>) {
+            // A test that failed half way may have left something there.
+            val trash = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY) }
+            Phone.context.contentResolver.delete(Media.EXTERNAL_CONTENT_URI, trash)
             val names = files.map { it.first }.sorted()
             if (onThePhone() == names) return
             Phone.sh("content delete --uri content://media/external/images/media")
