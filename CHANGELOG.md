@@ -6,9 +6,25 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), ve
 ## [Belum dirilis]
 
 ### Baru
+- **Pilih banyak sekaligus.** Tahan satu gambar, ketuk yang lain, lalu bagikan, hapus, atau jadikan favorit semuanya.
+- **Favorit** dengan tab sendiri.
+- **Geser ke samping** untuk pindah ke screenshot berikutnya tanpa kembali ke daftar.
+- **Nomor penting sekali ketuk.** Nomor resi, nomor rekening, virtual account, dan jumlah uang tersalin tanpa titik dan spasi.
+- **Kode QR** di gambar ikut dibaca. Link, WiFi, dan QRIS di dalamnya bisa dicari, dibuka, atau disalin.
+- **Sensor sebelum dibagikan.** Ketuk baris atau kode QR yang mau ditutup. Di salinan yang dikirim bagian itu hitam, gambar aslinya tidak berubah.
+- **Baca gambar dari aplikasi lain.** Bagikan gambarnya ke *Baca teks (SSS)*, teksnya langsung bisa disalin. Gambar itu tidak disimpan.
+- **Gambar WhatsApp dan folder Download** bisa ikut dibaca. Nyalakan di Pengaturan.
+- **Riwayat pencarian**, bisa dihapus satu per satu atau semuanya.
+- **Bersih-bersih** di Pengaturan: menemukan gambar kembar dan yang sudah lama, lalu memindahkannya ke sampah sekaligus.
+- **Kunci setelah ditinggal**: langsung seperti sebelumnya, atau baru setelah 1, 5, atau 15 menit.
 - **Pilihan tema** di Pengaturan: ikut HP, selalu terang, atau selalu gelap. Sebelumnya aplikasinya hanya bisa mengikuti HP.
 
+### Diperbaiki
+- Di mode terang, jam dan ikon Android sekarang terbaca juga di layar yang muncul sekejap saat aplikasinya dibuka. Sebelumnya warnanya putih di atas putih.
+
 ### Catatan
+- Tidak ada izin baru, dan izin internet tetap tidak ada.
+- Setelah update, screenshot lama dilihat sekali lagi untuk mencari kode QR. Teksnya tidak dibaca ulang dan tetap bisa dicari selama itu.
 - Di Android 11, layar yang muncul sekejap saat aplikasinya dibuka tetap ikut tema HP. Android baru bisa menerima pilihan ini sejak versi 12.
 
 ## [1.1.0] - 2026-12-24

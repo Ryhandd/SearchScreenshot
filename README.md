@@ -45,11 +45,21 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 | 🖍️ | **Sorotan di gambar** | Kata yang cocok distabilo tepat di tempatnya. Kalau ada banyak, tinggal lompat dari satu ke berikutnya. |
 | 🗂️ | **Filter jenis** | Transaksi, resi, chat, dan link. Jenisnya ditentukan otomatis dari isi teksnya. |
 | 📅 | **Filter tanggal** | Hari ini, 7 hari, 30 hari, tahun ini, atau rentang tanggal sendiri. |
+| 🕘 | **Riwayat pencarian** | Muncul saat kotak pencarian diketuk. Bisa dihapus satu per satu atau semuanya. |
+| ⭐ | **Favorit** | Screenshot yang sering dicari punya tab sendiri. |
 | 📋 | **Salin teks** | Semua teks sekaligus, atau baris yang diketuk saja. |
+| 🔢 | **Nomor penting** | Nomor resi, nomor rekening, virtual account, dan jumlah uang tersalin dengan satu ketukan, tanpa titik dan spasi. |
+| 🔳 | **Kode QR** | Link, WiFi, dan QRIS di dalam kode QR ikut bisa dicari. Link-nya bisa dibuka, password WiFi-nya bisa disalin. |
 | 🔗 | **Buka link** | Link di dalam gambar bisa langsung dibuka. Kalau ada beberapa, tinggal pilih. |
+| 👆 | **Geser** | Dari screenshot yang dibuka, geser ke samping untuk hasil berikutnya. |
 | 📤 | **Bagikan** | Kirim gambar aslinya ke aplikasi lain. |
+| ⬛ | **Sensor** | Tutup nama, nomor, atau kode QR sebelum dibagikan. Bagian itu hitam di salinan yang dikirim, gambar aslinya tidak berubah. |
+| ☑️ | **Pilih banyak** | Bagikan, jadikan favorit, atau hapus beberapa screenshot sekaligus. |
 | 🗑️ | **Hapus ke sampah** | Masuk ke sampah Android dan bisa langsung diurungkan. |
-| 🔒 | **Kunci aplikasi** | Sidik jari, wajah, atau PIN HP. Mati sampai kamu menyalakannya. |
+| 🧹 | **Bersih-bersih** | Menemukan gambar kembar dan yang sudah lebih dari 3, 6, atau 12 bulan. |
+| 📥 | **Baca gambar dari aplikasi lain** | Bagikan gambar ke **Baca teks (SSS)**, teksnya langsung bisa disalin. Gambar itu tidak disimpan. |
+| 📁 | **Folder lain** | Gambar WhatsApp dan folder Download bisa ikut dibaca. Mati sampai kamu menyalakannya. |
+| 🔒 | **Kunci aplikasi** | Sidik jari, wajah, atau PIN HP. Terkunci langsung, atau setelah ditinggal 1, 5, atau 15 menit. Mati sampai kamu menyalakannya. |
 | 🎨 | **Tema** | Ikut HP, selalu terang, atau selalu gelap. |
 | ⚡ | **Scan otomatis** | Screenshot baru dibaca sendiri walau aplikasinya ditutup. |
 | 🌙 | **Jalan di latar belakang** | Membaca ratusan screenshot lama bisa ditinggal, layar mati pun tetap jalan. Progresnya ada di notifikasi, yang hilang sendiri kalau sudah selesai. |
@@ -67,8 +77,13 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 
 - **Mencari:** ketik di kotak atas. Semua kata yang diketik harus ada di screenshot itu.
 - **Mempersempit:** pilih jenis di bawah kotak pencarian, atau ketuk tanggal di sebelah kanan.
-- **Menyalin sebagian:** buka screenshotnya, ketuk baris yang mau diambil, lalu **Salin pilihan**.
+- **Menyalin sebagian:** buka screenshotnya, ketuk baris yang mau diambil, lalu **Salin**.
+- **Menyensor:** buka screenshotnya, ketuk **Sensor**, ketuk baris atau kode QR yang mau ditutup, lalu **Bagikan**.
 - **Memperbesar:** cubit gambarnya atau ketuk dua kali.
+- **Memilih banyak:** tahan satu gambar, lalu ketuk yang lain.
+- **Membaca gambar dari aplikasi lain:** di aplikasi itu, bagikan gambarnya ke **Baca teks (SSS)**.
+- **Membaca folder lain:** Pengaturan → **Gambar WhatsApp** atau **Folder Download**.
+- **Bersih-bersih:** Pengaturan → **Bersih-bersih**. Dari gambar kembar satu disimpan dan sisanya sudah dipilih. Yang lama kamu pilih sendiri. Favorit tidak ikut dipilih.
 - **Mengunci:** Pengaturan → **Kunci aplikasi**. HP harus sudah punya kunci layar.
 - **Mengganti tema:** Pengaturan → **Tema**, lalu pilih **Ikut HP**, **Terang**, atau **Gelap**.
 
@@ -76,21 +91,25 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 
 | Izin | Untuk apa |
 |---|---|
-| Foto (`READ_MEDIA_IMAGES`, atau `READ_EXTERNAL_STORAGE` di Android 11 dan 12) | Membaca screenshot. Foto lain tidak dibuka. |
+| Foto (`READ_MEDIA_IMAGES`, atau `READ_EXTERNAL_STORAGE` di Android 11 dan 12) | Membaca screenshot, dan folder lain yang kamu nyalakan. Foto selain itu tidak dibuka. |
 | Hanya foto pilihan (`READ_MEDIA_VISUAL_USER_SELECTED`) | Supaya tetap jalan kalau kamu cuma memberi akses ke sebagian foto. |
 | Biometrik (`USE_BIOMETRIC`) | Kunci aplikasi. |
 | Jalan saat HP dinyalakan (`RECEIVE_BOOT_COMPLETED`) | Supaya scan otomatis tetap jalan setelah HP dinyalakan ulang. |
 | Layanan latar depan (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`) dan `WAKE_LOCK` | Supaya membaca banyak screenshot tidak berhenti saat aplikasinya ditinggal atau layarnya mati. Hanya dipakai selama itu. |
 | Notifikasi (`POST_NOTIFICATIONS`) | Menunjukkan sudah sampai mana. Boleh ditolak, membacanya tetap jalan. |
 
-**Tidak ada izin internet.** Library ML Kit sebenarnya meminta izin itu untuk mengirim statistik, dan di sini izinnya dicabut. Tiap build diperiksa otomatis: kalau izin itu muncul lagi, build-nya gagal. Database teksnya ada di penyimpanan pribadi aplikasi dan tidak ikut dicadangkan ke cloud.
+**Tidak ada izin internet.** Library ML Kit sebenarnya meminta izin itu untuk mengirim statistik, dan di sini izinnya dicabut. Tiap build diperiksa otomatis: kalau izin itu muncul lagi, build-nya gagal. Database teks dan riwayat pencarian ada di penyimpanan pribadi aplikasi dan tidak ikut dicadangkan ke cloud.
+
+Gambar yang dibagikan dari aplikasi lain hanya dibaca saat itu juga, tanpa izin foto. Salinan yang disensor dibuat baru dari gambarnya saja, tanpa lokasi atau nama file aslinya.
 
 ## Hal yang perlu diketahui
 
 - Yang dibaca baru **huruf Latin** (Indonesia, Inggris, dan sejenisnya).
-- Yang dihitung screenshot adalah gambar di folder yang namanya memuat *Screenshot*, *Screencapture*, atau *Tangkapan layar*, dan gambar yang nama filenya diawali *Screenshot*.
+- Yang dihitung screenshot adalah gambar di folder yang namanya memuat *Screenshot*, *Screencapture*, atau *Tangkapan layar*, dan gambar yang nama filenya diawali *Screenshot*. Gambar WhatsApp dan folder Download ikut kalau dinyalakan.
+- Kalau **Visibilitas media** di WhatsApp dimatikan, WhatsApp menyembunyikan gambarnya dari aplikasi lain, jadi tidak bisa dibaca di sini juga.
 - Hasil bacanya sangat dekat, tapi tidak selalu tepat 100%, apalagi untuk tulisan kecil atau di atas foto. Untuk nomor rekening dan link yang penting, cocokkan dulu dengan gambarnya.
-- Jenis ditentukan dengan aturan sederhana, jadi sesekali bisa meleset. Pencariannya sendiri tidak bergantung pada jenis.
+- Jenis dan nomor penting ditentukan dengan aturan sederhana, jadi sesekali bisa meleset. Pencariannya sendiri tidak bergantung pada keduanya.
+- Sensor menutup baris dan kode QR yang terbaca. Tulisan yang tidak terbaca dan gambar seperti foto profil tidak bisa ditutup, jadi lihat dulu hasilnya sebelum dikirim.
 - Membaca semua screenshot lama butuh waktu di awal. Aplikasinya boleh ditinggal, dan yang sudah terbaca bisa langsung dicari. Setelah semuanya terbaca, teks yang kurang jelas dibaca ulang supaya lebih tepat.
 - Android 15 ke atas membatasi pekerjaan panjang di latar belakang sampai 6 jam sehari. Kalau belum selesai, sisanya dicicil, atau lanjut lagi begitu aplikasinya dibuka.
 - HP yang agresif menghemat baterai bisa menunda scan otomatis atau menghentikan aplikasi yang ditinggal. Sisanya dibaca begitu aplikasinya dibuka lagi.
@@ -99,12 +118,13 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 
 1. Android membangunkan aplikasi sebentar tiap ada gambar baru. Di sela itu tidak ada proses yang jalan. Kalau yang harus dibaca lebih dari 20, sebuah layanan dengan notifikasi menjaga supaya pekerjaannya selesai.
 2. Teksnya dibaca di HP dengan [ML Kit Text Recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android), yang modelnya sudah ada di dalam APK. Screenshot panjang dibaca per potongan, dan baris yang meragukan dibaca ulang lalu diambil hasil yang paling banyak disepakati. Kalau yang harus dibaca banyak, semuanya dibaca sekali dulu supaya cepat bisa dicari, baru setelah itu baris yang meragukan diperiksa.
-3. Teks dan letak tiap kata disimpan di SQLite. Letak itulah yang dipakai untuk menggambar sorotan.
+3. Kode QR dibaca dengan [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning/android), yang juga ada di dalam APK.
+4. Teks dan letak tiap kata disimpan di SQLite. Letak itulah yang dipakai untuk menggambar sorotan dan menutup baris yang disensor.
 
 | Folder | Isi |
 |---|---|
-| `app/…/core` | Pencarian, pengenalan jenis, link, dan tanggal. Kotlin murni dan dites terpisah. |
-| `app/…/data`, `scan`, `security` | Database, daftar screenshot, OCR, scan otomatis, dan kunci. |
+| `app/…/core` | Pencarian, pengenalan jenis, link, nomor penting, isi kode QR, gambar kembar, dan tanggal. Kotlin murni dan dites terpisah. |
+| `app/…/data`, `scan`, `security` | Database, daftar gambar, OCR, scan otomatis, salinan yang disensor, dan kunci. |
 | `app/…/ui` | Tampilan, dibuat dengan Jetpack Compose. |
 | `e2e` | Tes tiap fitur lewat APK rilis di Android virtual, dengan screenshot contoh. |
 
