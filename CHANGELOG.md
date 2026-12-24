@@ -12,7 +12,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), ve
 - **Nomor penting sekali ketuk.** Nomor resi, nomor rekening, virtual account, dan jumlah uang tersalin tanpa titik dan spasi.
 - **Kode QR** di gambar ikut dibaca. Link, WiFi, dan QRIS di dalamnya bisa dicari, dibuka, atau disalin.
 - **Sensor sebelum dibagikan.** Ketuk baris atau kode QR yang mau ditutup. Di salinan yang dikirim bagian itu hitam, gambar aslinya tidak berubah.
-- **Baca gambar dari aplikasi lain.** Bagikan gambarnya ke *Baca teks (SSS)*, teksnya langsung bisa disalin. Gambar itu tidak disimpan.
+- **Baca gambar dari aplikasi lain.** Bagikan gambarnya ke *SSS (Baca teks)*, teksnya langsung bisa disalin. Gambar itu tidak disimpan.
 - **Gambar WhatsApp dan folder Download** bisa ikut dibaca. Nyalakan di Pengaturan.
 - **Riwayat pencarian**, bisa dihapus satu per satu atau semuanya.
 - **Bersih-bersih** di Pengaturan: menemukan gambar kembar dan yang sudah lama, lalu memindahkannya ke sampah sekaligus.
@@ -20,7 +20,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/), ve
 - **Pilihan tema** di Pengaturan: ikut HP, selalu terang, atau selalu gelap. Sebelumnya aplikasinya hanya bisa mengikuti HP.
 
 ### Lebih kecil
-- Unduhannya 18,6 MB. Versi 1.1.0 masih 23,2 MB.
+- Unduhannya seperlima lebih kecil daripada versi 1.1.0.
 
 ### Diperbaiki
 - Mengetuk dua baris teks dengan cepat sekarang memilih keduanya. Sebelumnya dianggap ketuk dua kali, jadi gambarnya malah diperbesar.

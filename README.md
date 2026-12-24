@@ -57,7 +57,7 @@ Lupa nomor resi, bukti transfer, atau link yang pernah di-screenshot? Ketik satu
 | ☑️ | **Pilih banyak** | Bagikan, jadikan favorit, atau hapus beberapa screenshot sekaligus. |
 | 🗑️ | **Hapus ke sampah** | Masuk ke sampah Android dan bisa langsung diurungkan. |
 | 🧹 | **Bersih-bersih** | Menemukan gambar kembar dan yang sudah lebih dari 3, 6, atau 12 bulan. |
-| 📥 | **Baca gambar dari aplikasi lain** | Bagikan gambar ke **Baca teks (SSS)**, teksnya langsung bisa disalin. Gambar itu tidak disimpan. |
+| 📥 | **Baca gambar dari aplikasi lain** | Bagikan gambar ke **SSS (Baca teks)**, teksnya langsung bisa disalin. Gambar itu tidak disimpan. |
 | 📁 | **Folder lain** | Gambar WhatsApp dan folder Download bisa ikut dibaca. Mati sampai kamu menyalakannya. |
 | 🔒 | **Kunci aplikasi** | Sidik jari, wajah, atau PIN HP. Terkunci langsung, atau setelah ditinggal 1, 5, atau 15 menit. Mati sampai kamu menyalakannya. |
 | 🎨 | **Tema** | Ikut HP, selalu terang, atau selalu gelap. |
@@ -81,7 +81,7 @@ Butuh Android 11 atau lebih baru. Versi berikutnya tinggal dipasang di atas vers
 - **Menyensor:** buka screenshotnya, ketuk **Sensor**, ketuk baris atau kode QR yang mau ditutup, lalu **Bagikan**.
 - **Memperbesar:** cubit gambarnya atau ketuk dua kali.
 - **Memilih banyak:** tahan satu gambar, lalu ketuk yang lain.
-- **Membaca gambar dari aplikasi lain:** di aplikasi itu, bagikan gambarnya ke **Baca teks (SSS)**.
+- **Membaca gambar dari aplikasi lain:** di aplikasi itu, bagikan gambarnya ke **SSS (Baca teks)**.
 - **Membaca folder lain:** Pengaturan → **Gambar WhatsApp** atau **Folder Download**.
 - **Bersih-bersih:** Pengaturan → **Bersih-bersih**. Dari gambar kembar satu disimpan dan sisanya sudah dipilih. Yang lama kamu pilih sendiri. Favorit tidak ikut dipilih.
 - **Mengunci:** Pengaturan → **Kunci aplikasi**. HP harus sudah punya kunci layar.

@@ -130,7 +130,7 @@
     <string name="cover_failed">Salinannya gagal dibuat</string>
 
     <!-- A picture shared from another app -->
-    <string name="receive_label">Baca teks (SSS)</string>
+    <string name="receive_label">Baca teks</string>
     <string name="receive_title">Teks di gambar</string>
     <string name="receive_reading">Membaca teks</string>
     <string name="receive_failed">Gambar ini tidak bisa dibuka.</string>

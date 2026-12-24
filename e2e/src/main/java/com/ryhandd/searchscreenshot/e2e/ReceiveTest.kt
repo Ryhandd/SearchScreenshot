@@ -3,6 +3,7 @@ package com.ryhandd.searchscreenshot.e2e
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,6 +47,9 @@ class ReceiveTest {
         Inbox.link = null
         Sss.tap("link")
         eventually { assertEquals("https://toko.example.com/nota", Inbox.link) }
+
+        // It can go on to yet another app, just as it came.
+        assertArrayEquals(picture, Phone.receive { Sss.tap("share") }.pictures.single())
 
         Sss.tap("cover")
         onScreen(0).let { device.click(it.centerX(), it.centerY()) }

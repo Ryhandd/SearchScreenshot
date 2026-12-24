@@ -17,6 +17,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import java.io.File
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
@@ -30,8 +31,8 @@ object Phone {
 
     const val PIN = "1234"
 
-    /** The app under test in Android's list of apps to share a picture with. */
-    const val SHARE_WITH_SSS = "Baca teks (SSS)"
+    /** The app under test in Android's list of apps to share a picture with, where this stands below its name. */
+    const val SHARE_WITH_SSS = "Baca teks"
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context: Context = instrumentation.targetContext
@@ -165,27 +166,30 @@ object Phone {
         val offered = LinkedHashSet<String>()
         var tapped = false
         eventually(60) {
-            val target = device.findObject(By.text(name))
-            if (target == null && tapped) return@eventually
+            val tile = device.findObject(By.text(name))?.tile()
+            if (tile == null && tapped) return@eventually
             device.findObjects(By.clazz("android.widget.TextView")).mapNotNullTo(offered) { it.text }
-            // The list can be longer than the screen. At its very bottom, a tap also begins Android's gesture for going home.
-            if (target == null || target.visibleCenter.y > device.displayHeight * 0.96f) {
+            // The list can be longer than the screen. Down there are Android's own buttons, or its gesture for going home.
+            if (tile == null || tile.visibleCenter.y > device.displayHeight * 0.94f) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 20)
-                throw AssertionError(if (target == null) "$name is not among $offered" else "$name stays at the edge of the screen")
+                throw AssertionError(if (tile == null) "$name is not among $offered" else "$name stays at the edge of the screen")
             }
             // The list changes a few more times after it has appeared. What was tapped then is another app, or nothing.
-            val spot = target.visibleCenter
+            val spot = tile.visibleCenter
             repeat(16) {
                 SystemClock.sleep(250)
-                assertEquals("the list of apps still moves", spot, target.visibleCenter)
+                assertEquals("the list of apps still moves", spot, tile.visibleCenter)
             }
-            target.click()
+            tile.click()
             tapped = true
             SystemClock.sleep(1500)
             assertFalse("the list of apps does not react", device.hasObject(By.text(name)))
         }
         return offered
     }
+
+    /** The icon together with its name. In the last row the name alone is too close to the edge of the screen for a tap. */
+    private fun UiObject2.tile(): UiObject2 = if (isClickable) this else parent?.tile() ?: this
 
     /** Shares with the stand-in for another app, and returns what arrived there. */
     fun receive(share: () -> Unit): Inbox.Shared {
