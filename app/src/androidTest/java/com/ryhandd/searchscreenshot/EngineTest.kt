@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ryhandd.searchscreenshot.core.Box
+import com.ryhandd.searchscreenshot.core.Code
 import com.ryhandd.searchscreenshot.core.DateRange
 import com.ryhandd.searchscreenshot.core.Draft
 import com.ryhandd.searchscreenshot.core.Kind
@@ -19,6 +20,7 @@ import com.ryhandd.searchscreenshot.core.Line
 import com.ryhandd.searchscreenshot.core.Matcher
 import com.ryhandd.searchscreenshot.core.Page
 import com.ryhandd.searchscreenshot.core.PageCodec
+import com.ryhandd.searchscreenshot.core.QrContent
 import com.ryhandd.searchscreenshot.core.Query
 import com.ryhandd.searchscreenshot.core.Word
 import com.ryhandd.searchscreenshot.data.Found
@@ -65,6 +67,22 @@ class EngineTest {
             paint.textSize = size
             val left = x + paint.measureText(text.substringBefore(word))
             return Box(left.toInt(), (baseline - size * 0.74f).toInt(), (left + paint.measureText(word)).toInt(), (baseline + size * 0.2f).toInt())
+        }
+
+        /** Draws a QR code, with the empty space around it that every code has. Returns where it is. */
+        fun code(rows: String, left: Int, top: Int, dot: Int): Box {
+            val lines = rows.split(" ")
+            val size = lines.size * dot
+            paint.color = Color.WHITE
+            canvas.drawRect(left - 4f * dot, top - 4f * dot, left + size + 4f * dot, top + size + 4f * dot, paint)
+            paint.color = Color.BLACK
+            lines.forEachIndexed { y, line ->
+                val dots = line.toLong(16)
+                for (x in lines.indices) if (dots shr (lines.size - 1 - x) and 1 == 1L) {
+                    canvas.drawRect(left + x * dot.toFloat(), top + y * dot.toFloat(), left + (x + 1f) * dot, top + (y + 1f) * dot, paint)
+                }
+            }
+            return Box(left, top, left + size, top + size)
         }
 
         fun save(name: String): Uri {
@@ -189,6 +207,43 @@ class EngineTest {
         assertEquals("", page.text)
     }
 
+    // ---- codes ----
+
+    private fun assertCode(text: String, place: Box, code: Code) {
+        assertEquals(text, code.text)
+        val off = listOf(place.left - code.box.left, place.top - code.box.top, place.right - code.box.right, place.bottom - code.box.bottom)
+        assertTrue("expected $place but the code was found at ${code.box}", off.all { abs(it) <= 12 })
+    }
+
+    @Test fun readsCodesAndKnowsWhereTheyAre() = runBlocking {
+        val drawing = Drawing(1080, 2400, Color.rgb(20, 24, 31), Color.WHITE)
+        drawing.text("Pindai untuk membayar", 90f, 300f, 46f)
+        val shop = drawing.code(QRIS, 270, 500, 12)
+        drawing.text("https://toko.example.com/bayar", 90f, 1500f, 46f)
+        val network = drawing.code(WIFI, 700, 1600, 5)
+        val page = bothWays(drawing.save("kode.png"))
+        assertEquals(page.text, listOf("Pindai untuk membayar", "https://toko.example.com/bayar"), page.lines.map { it.text })
+        val codes = page.codes!!.sortedBy { it.box.top }
+        assertEquals("$codes", 2, codes.size)
+        assertCode(QRIS_TEXT, shop, codes[0])
+        assertCode(WIFI_TEXT, network, codes[1])
+        assertEquals(QrContent(QrContent.What.PAYMENT, "KAFE SENJA", "KAFE SENJA"), QrContent.of(codes[0].text))
+        assertEquals(QrContent(QrContent.What.WIFI, "kopi-hangat", "Kafe Senja"), QrContent.of(codes[1].text))
+    }
+
+    /** Long screenshots are looked through in strips, and a code can lie right where two of them meet. */
+    @Test fun readsCodesAnywhereOnATallImage() = runBlocking {
+        for (top in listOf(1000, 2200, 3400, 9600)) {
+            val drawing = Drawing(1080, 10_000, Color.WHITE, Color.BLACK)
+            drawing.text("Daftar menu bulan ini", 90f, if (top < 5000) 9000f else 200f, 46f)
+            val place = drawing.code(WIFI, 366, top, 12)
+            val page = ocr.read(drawing.save("kode-panjang.png"), thorough = false).page
+            assertEquals("codes from $top on: ${page.codes}", 1, page.codes!!.size)
+            assertCode(WIFI_TEXT, place, page.codes!!.single())
+            assertEquals(listOf("Daftar menu bulan ini"), page.lines.map { it.text })
+        }
+    }
+
     // ---- database ----
 
     private fun page(vararg lines: String) = Page(
@@ -284,8 +339,38 @@ class EngineTest {
         assertNull("read from the start", db.next()!!.draft)
     }
 
-    /** What version 1.0.0 left on the phone. After the update nothing may be gone or read again. */
+    @Test fun favouritesOutliveTheirScreenshot() = ShotDb(context, null).use { db ->
+        db.sync(listOf(found(1), found(2), found(3)))
+        db.star(listOf(1, 3), true)
+        db.star(listOf(3), true)
+        assertEquals(listOf(3L, 1L), db.search(Query.parse("")).filter { it.star }.map { it.id })
+        db.star(listOf(3), false)
+        assertFalse(db.shot(3)!!.star)
+        // To the trash and back: gone for a while, and a favourite again.
+        db.remove(listOf(1))
+        assertNull(db.shot(1))
+        db.sync(listOf(found(1), found(2), found(3)))
+        assertTrue(db.shot(1)!!.star)
+    }
+
+    @Test fun handsOutEveryPageThatIsKnown() = ShotDb(context, null).use { db ->
+        db.sync(listOf(found(1), found(2), found(3)))
+        db.save(1, page("yang lama"))
+        db.save(3, page("yang baru"), 0)
+        val seen = ArrayList<Pair<Long, String>>()
+        db.eachPage { shot, page -> seen += shot.id to page.text }
+        assertEquals("newest first, without the unread one", listOf(3L to "yang baru", 1L to "yang lama"), seen)
+    }
+
+    /**
+     * What older versions left on the phone. After the update nothing may be gone or read again. Only QR codes still have to be
+     * looked for, because nobody did that before.
+     */
     @Test fun updateKeepsWhatWasReadBefore() {
+        for (version in 1..2) updateFrom(version)
+    }
+
+    private fun updateFrom(version: Int) {
         context.deleteDatabase(OLD)
         context.openOrCreateDatabase(OLD, Context.MODE_PRIVATE, null).use { db ->
             db.execSQL(
@@ -301,16 +386,41 @@ class EngineTest {
             db.execSQL("CREATE TABLE page(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, data BLOB NOT NULL)")
             for (id in 1..2) db.execSQL("INSERT INTO shot(id,name,taken,modified,size,width,height,state) VALUES($id,'a.png',$id,1,1,1080,2400,${2 - id})")
             db.execSQL("INSERT INTO content VALUES(1,'sepatu lama')")
-            db.execSQL("INSERT INTO page VALUES(1,?)", arrayOf(PageCodec.encode(page("Sepatu lama"))))
-            db.version = 1
+            // They wrote the same bytes, only without the codes at the end.
+            val before = PageCodec.encode(page("Sepatu lama")).let { it.copyOf(it.size - 4) }.also { it[0] = 1 }
+            db.execSQL("INSERT INTO page VALUES(1,?)", arrayOf(before))
+            if (version == 2) {
+                db.execSQL("CREATE TABLE doubt(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, lines TEXT NOT NULL, data BLOB NOT NULL)")
+                db.execSQL("INSERT INTO shot(id,name,taken,modified,size,width,height,state) VALUES(3,'c.png',0,1,1,1080,2400,3)")
+                db.execSQL("INSERT INTO content VALUES(3,'sepatu lama')")
+                db.execSQL("INSERT INTO page VALUES(3,?)", arrayOf(before))
+                db.execSQL("INSERT INTO doubt VALUES(3,'0',?)", arrayOf(before))
+            }
+            db.version = version
         }
         ShotDb(context, OLD).use { db ->
-            assertEquals(Progress(total = 2, done = 1, drafts = 0), db.progress())
-            assertEquals(listOf(1L), db.ids("sepatu"))
+            val read = version // one more in the newer database
+            assertEquals(Progress(total = read + 1, done = read, drafts = read), db.progress())
+            assertEquals(if (version == 1) listOf(1L) else listOf(1L, 3L), db.ids("sepatu"))
             assertEquals("Sepatu lama", db.page(1)!!.text)
-            assertEquals("only the unread one is left", 2L, db.next()!!.id)
-            db.save(2, page("baru"), 0)
-            assertEquals(Progress(total = 2, done = 2, drafts = 1), db.progress())
+            assertEquals("the unread one goes first", 2L, db.next()!!.id)
+            db.save(2, page("baru"))
+            assertFalse(db.shot(1)!!.star)
+            db.star(listOf(1), true)
+            assertTrue(db.shot(1)!!.star)
+
+            val next = db.next()!!
+            assertEquals(1L, next.id)
+            assertEquals("the text is not read again", emptyMap<Int, Line>(), next.draft!!.doubtful)
+            assertNull(next.draft!!.page.codes)
+            db.save(next, Draft(next.draft!!.page.copy(codes = emptyList())))
+            if (version == 2) {
+                val doubtful = db.next()!!
+                assertEquals(3L to setOf(0), doubtful.id to doubtful.draft!!.doubtful.keys)
+                db.save(doubtful, Draft(page("Sepatu lama")))
+            }
+            assertNull(db.next())
+            assertEquals(Progress(total = read + 1, done = read + 1, drafts = 0), db.progress())
         }
         context.deleteDatabase(OLD)
     }
@@ -368,6 +478,20 @@ class EngineTest {
         const val TAG = "SSS-UJI"
         const val BIG = "besar.db"
         const val OLD = "lama.db"
+
+        /** QR codes, row by row: a bit for each dot, the first one on the left. */
+        const val WIFI_TEXT = "WIFI:T:WPA;S:Kafe Senja;P:kopi-hangat;;"
+        const val WIFI =
+            "1fd8577f 10531941 174e945d 175dae5d 1740b65d 10490a41 1fd5557f 00193e00 16e5144b 0f1ad356 1b68c85e 019de308 " +
+                "15cb0c3c 1289f600 19514b3f 1a9da648 1277049d 01aaab01 15662cb0 00900da7 0f5fbff7 0018dd14 1fde9752 10580712 " +
+                "174549f8 175f6fad 175c4025 1047251a 1fd6276e"
+        const val QRIS_TEXT = "00020101021126430017ID.CO.EXAMPLE.WWW01180000000000000000005204581253033605802ID5910KAFE SENJA6006MANADO63040000"
+        const val QRIS =
+            "1fd58890517f 1059290a7241 174b2e7a125d 1753ac52435d 174d5bf4a75d 10411f19e041 1fd55555557f 00109d1fe100 16ea9ff5274b " +
+                "1f01c5b8692b 1c4e1ba47e89 17851aea142a 05669e9242e4 1ca1f9e492c1 1fd42825ea10 042d4e65f915 137e693c9d04 062d1eb934b1 " +
+                "1fc25f5c87ec 010fa12ba2e9 15f62bfd2dfe 1513f51e5114 0757a954715b 0d176b1e1512 17f727fa4ff8 0e27d06c9222 0ef8fb49e92a " +
+                "08ab71b1ff04 035b0134937d 0fa173b9261a 03e5221e843e 0531fe54a088 1b5b88d3e82d 1b283ea069ef 015a40295f4d 0f080fea1e53 " +
+                "134ce5fa49f8 0018f314ab1b 1fdcad51d550 105171197916 1742f1f4dbf6 175fea49b42d 175a181667a2 104b45d7a041 1fd670092748"
         val SYLLABLES = listOf("ka", "ri", "mu", "so", "ten", "da", "gi", "ber", "la", "nu", "pe", "jo", "sa", "tik", "wa", "ro", "ma", "ni", "be", "ku")
     }
 }

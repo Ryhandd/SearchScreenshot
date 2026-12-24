@@ -15,7 +15,7 @@ import com.ryhandd.searchscreenshot.core.PageCodec
 import com.ryhandd.searchscreenshot.core.Query
 import java.time.ZoneId
 
-/** A screenshot with something left to do: nobody read it yet or, if there is a [draft], that still has to be checked. */
+/** A screenshot with something left to do: nobody read it yet or, if there is a [draft], that is not final. */
 class Pending(val id: Long, val modified: Long, val draft: Draft?)
 
 /** [done] of [total] screenshots can be searched, and [drafts] of those still have to be checked. */
@@ -27,7 +27,7 @@ data class Progress(val total: Int, val done: Int, val drafts: Int)
  * Searching is a plain substring scan over `content.search`. That table holds nothing else, so even
  * ten thousand screenshots are only a few megabytes to read, and parts of words are found as well.
  */
-class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(context, name, null, 2) {
+class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(context, name, null, 3) {
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -48,17 +48,29 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         db.execSQL("CREATE TABLE content(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, search TEXT NOT NULL)")
         db.execSQL("CREATE TABLE page(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, data BLOB NOT NULL)")
         createDoubt(db)
+        createStar(db)
     }
 
-    /** Version 1 checked everything right away, so there is nothing to catch up on. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Version 1 checked everything right away, so there is nothing to catch up on.
         if (oldVersion < 2) createDoubt(db)
+        if (oldVersion < 3) {
+            createStar(db)
+            // The text of all of them is there, but nobody has looked for QR codes yet.
+            db.execSQL("UPDATE shot SET state=$DRAFT WHERE state=$READ")
+        }
     }
 
     /** The lines of a draft that still have to be checked: which ones, and what the OCR saw there. */
     private fun createDoubt(db: SQLiteDatabase) = db.execSQL(
         "CREATE TABLE doubt(id INTEGER PRIMARY KEY REFERENCES shot(id) ON DELETE CASCADE, lines TEXT NOT NULL, data BLOB NOT NULL)",
     )
+
+    /**
+     * The favourites. Not tied to the list of screenshots: whoever brings one back from the trash, or turns a folder on
+     * again, gets the star back as well. The media store never gives an id to another picture.
+     */
+    private fun createStar(db: SQLiteDatabase) = db.execSQL("CREATE TABLE star(id INTEGER PRIMARY KEY)")
 
     /** Brings the list in line with the media store. Returns true when anything was added, changed or removed. */
     fun sync(found: List<Found>): Boolean = write { db ->
@@ -97,24 +109,25 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         ).use { if (it.moveToFirst()) Pending(it.getLong(0), it.getLong(1), draft(it.getLong(0))) else null }
 
     private fun draft(id: Long): Draft? =
-        readableDatabase.rawQuery("SELECT p.data, d.lines, d.data FROM doubt d JOIN page p ON p.id=d.id WHERE d.id=$id", null).use {
+        readableDatabase.rawQuery("SELECT p.data, d.lines, d.data FROM page p LEFT JOIN doubt d ON d.id=p.id WHERE p.id=$id", null).use {
             if (!it.moveToFirst()) return null
+            val page = PageCodec.decode(it.getBlob(0))
+            if (it.isNull(1)) return Draft(page)
             val places = it.getString(1).split(",").map(String::toInt)
-            Draft(PageCodec.decode(it.getBlob(0)), places.zip(PageCodec.decode(it.getBlob(2)).lines).toMap())
+            Draft(page, places.zip(PageCodec.decode(it.getBlob(2)).lines).toMap())
         }
 
     /** Does nothing when the screenshot was deleted or changed while it was being read. */
     fun save(what: Pending, result: Draft) = write { db ->
         val id = what.id
-        val checked = result.doubtful.isEmpty()
         val row = ContentValues().apply {
-            put("state", if (checked) READ else DRAFT)
+            put("state", if (result.isFinal) READ else DRAFT)
             put("kinds", Kind.toMask(Classifier.classify(result.page)))
         }
         if (db.update("shot", row, "id=$id AND modified=${what.modified}", null) == 1) {
             db.replaceOrThrow("content", null, ContentValues().apply { put("id", id); put("search", Norm.searchText(result.page)) })
             db.replaceOrThrow("page", null, ContentValues().apply { put("id", id); put("data", PageCodec.encode(result.page)) })
-            if (checked) db.delete("doubt", "id=$id", null)
+            if (result.doubtful.isEmpty()) db.delete("doubt", "id=$id", null)
             else db.replaceOrThrow("doubt", null, ContentValues().apply {
                 put("id", id)
                 put("lines", result.doubtful.keys.joinToString(","))
@@ -158,12 +171,22 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         readableDatabase.rawQuery("SELECT data FROM page WHERE id=$id", null)
             .use { if (it.moveToFirst()) PageCodec.decode(it.getBlob(0)) else null }
 
+    /** Hands out every screenshot whose text is known, newest first, one at a time because all of them may not fit in memory. */
+    fun eachPage(block: (Shot, Page) -> Unit) =
+        readableDatabase.rawQuery("SELECT $COLUMNS,p.data FROM shot s JOIN page p ON p.id=s.id ORDER BY s.taken DESC, s.id DESC", null).use {
+            while (it.moveToNext()) block(shot(it), PageCodec.decode(it.getBlob(it.columnCount - 1)))
+        }
+
+    fun star(ids: Collection<Long>, on: Boolean) = write { db ->
+        for (id in ids) db.execSQL(if (on) "INSERT OR IGNORE INTO star VALUES($id)" else "DELETE FROM star WHERE id=$id")
+    }
+
     fun remove(ids: Collection<Long>) = write { db -> ids.forEach { delete(db, it) } }
 
     private fun delete(db: SQLiteDatabase, id: Long) = db.delete("shot", "id=$id", null)
 
     private fun shot(c: Cursor) = Shot(
-        c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3), c.getInt(4), c.getLong(5), Kind.fromMask(c.getInt(6)),
+        c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3), c.getInt(4), c.getLong(5), Kind.fromMask(c.getInt(6)), c.getInt(7) != 0,
     )
 
     private inline fun <T> write(block: (SQLiteDatabase) -> T): T {
@@ -182,6 +205,6 @@ class ShotDb(context: Context, name: String? = "shots.db") : SQLiteOpenHelper(co
         const val BROKEN = 2
         const val DRAFT = 3
         const val MAX_TRIES = 3
-        const val COLUMNS = "s.id,s.name,s.taken,s.width,s.height,s.size,s.kinds"
+        const val COLUMNS = "s.id,s.name,s.taken,s.width,s.height,s.size,s.kinds,EXISTS(SELECT 1 FROM star f WHERE f.id=s.id)"
     }
 }

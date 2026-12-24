@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.ryhandd.searchscreenshot.core.Box
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -73,8 +75,10 @@ class ZoomState(private val width: Float, private val height: Float) {
     fun resize(size: Size, focus: Box?) {
         if (size == view || size.width <= 0f || size.height <= 0f) return
         val first = !ready
+        // Whoever has not zoomed yet keeps seeing the whole picture when the view changes.
+        val untouched = first || abs(scale - startScale) < startScale * 0.001f
         view = size
-        if (first) scale = startScale
+        if (untouched) scale = startScale
         scale = scale.coerceIn(whole, maxScale)
         offset = if (first) centred(focus, scale) else clamp(offset, scale)
     }
@@ -102,6 +106,12 @@ class ZoomState(private val width: Float, private val height: Float) {
         return clamp(point - (point - offset) * (next / scale), next) to next
     }
 
+    /** False when there is nothing more of the picture on the side that a finger moving by [dx] would bring into view. */
+    fun canMove(dx: Float): Boolean {
+        val hidden = width * scale - view.width
+        return hidden > 1f && if (dx > 0f) offset.x < -1f else offset.x > 1f - hidden
+    }
+
     fun toImage(point: Offset) = (point - offset) / scale
 
     fun toView(box: Box) = Rect(
@@ -121,8 +131,8 @@ class ZoomState(private val width: Float, private val height: Float) {
 }
 
 /**
- * The screenshot with marker strokes over the matches. Pinch, drag and double tap to move around,
- * tap a line of text to pick it.
+ * A picture with marker strokes over the matches, and black over what is [covered]. Pinch, drag and double tap to move
+ * around, tap a line of text to pick it. Dragging sideways where the picture ends is left to whatever is around it.
  */
 @Composable
 fun ZoomImage(
@@ -130,6 +140,7 @@ fun ZoomImage(
     marks: List<Mark>,
     current: Int,
     picked: List<Box>,
+    covered: List<Box>,
     onTap: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -185,6 +196,7 @@ fun ZoomImage(
                     motion?.cancel()
                     val speed = VelocityTracker()
                     var moving = false
+                    var leaving = false
                     var fingers = 1
                     var travelled = Offset.Zero
                     do {
@@ -192,7 +204,13 @@ fun ZoomImage(
                         fingers = maxOf(fingers, event.changes.count { it.pressed })
                         val pan = event.calculatePan()
                         travelled += pan
-                        if (fingers > 1 || travelled.getDistance() > viewConfiguration.touchSlop) moving = true
+                        if (!moving && !leaving) {
+                            if (fingers > 1) moving = true
+                            else if (travelled.getDistance() > viewConfiguration.touchSlop) {
+                                leaving = abs(travelled.x) > abs(travelled.y) && !zoom.canMove(travelled.x)
+                                moving = !leaving
+                            }
+                        }
                         if (moving) {
                             val around = event.calculateCentroid(useCurrent = false)
                             if (around.isSpecified) zoom.zoom(event.calculateZoom(), around, pan)
@@ -237,6 +255,12 @@ fun ZoomImage(
             val text = zoom.toView(box)
             markerStroke(text, colors.marker.copy(alpha = 0.45f))
             pickedOutline(text, colors.marker, 2.5.dp.toPx())
+        }
+        for (box in covered) {
+            val area = zoom.toView(box)
+            drawRect(Color.Black, area.topLeft, area.size)
+            // Only here, so that it can be seen on a dark picture. The copy has no such edge.
+            drawRect(colors.marker, area.topLeft, area.size, style = Stroke(1.5.dp.toPx()))
         }
     }
 }

@@ -47,6 +47,31 @@
             </intent-filter>
         </activity>
 
+        <!-- Shows what is written on a picture that another app shares. Nothing of it is kept. -->
+        <activity
+            android:name=".ui.ReceiveActivity"
+            android:configChanges="uiMode"
+            android:exported="true"
+            android:label="@string/receive_label"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Hands out the copies with covered parts, one by one, to the app they are shared with. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <service
             android:name=".scan.ScanJob"
             android:exported="false"

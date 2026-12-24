@@ -2,25 +2,26 @@ package com.ryhandd.searchscreenshot.scan
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapRegionDecoder
 import android.graphics.Matrix
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Process
-import android.util.Size
+import android.util.Log
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.ryhandd.searchscreenshot.core.Box
+import com.ryhandd.searchscreenshot.core.Code
 import com.ryhandd.searchscreenshot.core.Draft
 import com.ryhandd.searchscreenshot.core.Line
 import com.ryhandd.searchscreenshot.core.Page
 import com.ryhandd.searchscreenshot.core.Reading
 import com.ryhandd.searchscreenshot.core.Snap
 import com.ryhandd.searchscreenshot.core.Word
-import java.io.IOException
+import com.ryhandd.searchscreenshot.data.ImageFile
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -28,108 +29,150 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 import kotlin.math.roundToInt
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** Reads text from images with the model that ships inside the app, so no connection is ever needed. */
+/** Reads text and QR codes from images with the models that ship inside the app, so no connection is ever needed. */
 class Ocr(private val context: Context) {
 
-    private val client by lazy {
-        // The threads that do the work take over the priority of the one that starts them.
-        val thread = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
-            Thread({
-                Process.setThreadPriority(BEHIND_THE_SCREEN)
-                work.run()
-            }, "ocr")
-        }
-        thread.allowCoreThreadTimeOut(true)
-        TextRecognition.getClient(TextRecognizerOptions.Builder().setExecutor(thread).build())
+    private val reader by lazy { TextRecognition.getClient(TextRecognizerOptions.Builder().setExecutor(thread("ocr")).build()) }
+
+    private val scanner by lazy {
+        BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).setExecutor(thread("qr")).build())
     }
+
+    /** One at a time. The threads that do the work take over the priority of the one that starts them. */
+    private fun thread(name: String) = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
+        Thread({
+            Process.setThreadPriority(BEHIND_THE_SCREEN)
+            work.run()
+        }, name)
+    }.apply { allowCoreThreadTimeOut(true) }
 
     /** Reads an image. Unless it has to be [thorough], doubtful lines are only pointed out, which saves about half of the time. */
-    suspend fun read(uri: Uri, thorough: Boolean = true): Draft {
+    suspend fun read(uri: Uri, thorough: Boolean = true): Draft = ImageFile(context, uri).use { image ->
         val lines = ArrayList<Line>()
         val doubtful = LinkedHashMap<Int, Line>()
-        val size = eachStrip(uri) { bitmap, top, rows ->
-            for (found in detect(bitmap)) {
-                if (found.line.box.centerY + top !in rows) continue
-                if (!found.sure && !thorough) doubtful[lines.size] = found.line.down(top)
-                lines += snapped(if (found.sure || !thorough) found.line else settled(found.line, bitmap), bitmap).down(top)
+        var codes: List<Code>? = null
+        eachStrip(image) { strip ->
+            coroutineScope {
+                // Both at once hardly take longer than the text alone.
+                val search = if (strip.isAll) async { codesOn(strip) } else null
+                for (found in detect(strip.bitmap)) {
+                    if (!strip.owns(found.line)) continue
+                    if (!found.sure && !thorough) doubtful[lines.size] = found.line.moved(strip::toImage)
+                    lines += snapped(if (found.sure || !thorough) found.line else settled(found.line, strip.bitmap), strip.bitmap)
+                        .moved(strip::toImage)
+                }
+                codes = search?.await()
             }
         }
-        return Draft(Page(size.width, size.height, lines), doubtful)
+        Draft(Page(image.width, image.height, lines, codes ?: findCodes(image)), doubtful).withoutNoise()
     }
 
-    /** Checks the doubtful lines of a [draft] of the same image. The result is what reading it thoroughly would have given. */
-    suspend fun check(uri: Uri, draft: Draft): Draft {
+    /** Does what is left to do on the [draft] of the same image. The result is what reading it thoroughly would have given. */
+    suspend fun check(uri: Uri, draft: Draft): Draft = ImageFile(context, uri).use { image ->
         val lines = draft.page.lines.toMutableList()
-        eachStrip(uri, { rows -> draft.doubtful.values.any { it.box.centerY in rows } }) { bitmap, top, rows ->
+        eachStrip(image, needed = { rows -> draft.doubtful.values.any { it.box.centerY in rows } }) { strip ->
             for ((i, line) in draft.doubtful) {
-                if (line.box.centerY in rows) lines[i] = snapped(settled(line.down(-top), bitmap), bitmap).down(top)
+                if (line.box.centerY !in strip.rows) continue
+                lines[i] = snapped(settled(line.moved(strip::fromImage), strip.bitmap), strip.bitmap).moved(strip::toImage)
             }
         }
-        return Draft(draft.page.copy(lines = lines))
+        Draft(draft.page.copy(lines = lines, codes = draft.page.codes ?: findCodes(image))).withoutNoise()
     }
 
     /**
-     * Opens an image and calls [block] with it, and with the rows whose lines belong to that part of it.
-     * Scrolling screenshots can be tens of thousands of pixels tall and would not fit in memory. They come in overlapping
-     * strips: a line in the overlap belongs to the strip whose half it is in. Strips that are not [needed] are left out.
+     * A part of an image that starts [top] rows down and is [sample] times smaller. [rows] are the rows of the image that
+     * belong to it, the others are only there so that nothing is cut in two.
      */
-    private suspend fun eachStrip(
-        uri: Uri,
-        needed: (IntRange) -> Boolean = { true },
-        block: suspend (bitmap: Bitmap, top: Int, rows: IntRange) -> Unit,
-    ): Size {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outHeight <= WHOLE_LIMIT) {
-            val bitmap = open(uri).use { BitmapFactory.decodeStream(it) } ?: throw IOException("Cannot decode $uri")
-            val size = Size(bitmap.width, bitmap.height)
-            try {
-                block(bitmap, 0, Int.MIN_VALUE..<Int.MAX_VALUE)
-            } finally {
-                bitmap.recycle()
-            }
-            return size
+    private class Strip(val bitmap: Bitmap, val top: Int, val rows: IntRange, val sample: Int) {
+        val isAll get() = rows == ALL
+
+        fun toImage(box: Box) = with(box) { Box(left * sample, top * sample + this@Strip.top, right * sample, bottom * sample + this@Strip.top) }
+
+        fun fromImage(box: Box) = with(box) {
+            Box(left / sample, (top - this@Strip.top) / sample, right / sample, (bottom - this@Strip.top) / sample)
         }
-        val decoder = open(uri).use { stream ->
-            @Suppress("DEPRECATION")
-            BitmapRegionDecoder.newInstance(stream, false)
-        } ?: throw IOException("Cannot decode $uri")
-        try {
-            var top = 0
-            while (true) {
-                val bottom = minOf(top + TILE, decoder.height)
-                val last = bottom == decoder.height
-                val rows = (if (top == 0) Int.MIN_VALUE else top + OVERLAP / 2)..<(if (last) Int.MAX_VALUE else bottom - OVERLAP / 2)
-                if (needed(rows)) {
-                    val bitmap = decoder.decodeRegion(Rect(0, top, decoder.width, bottom), BitmapFactory.Options())
-                    try {
-                        block(bitmap, top, rows)
-                    } finally {
-                        bitmap.recycle()
-                    }
-                }
-                if (last) return Size(decoder.width, decoder.height)
-                top += TILE - OVERLAP
-            }
-        } finally {
-            decoder.recycle()
+
+        fun owns(line: Line) = toImage(line.box).centerY in rows
+
+        companion object {
+            val ALL = Int.MIN_VALUE..Int.MAX_VALUE
         }
     }
+
+    /**
+     * Calls [block] with the image. Scrolling screenshots can be tens of thousands of pixels tall and would not fit in memory.
+     * They come in strips of which two always share [shared] rows: a line in there belongs to the strip whose half it is in.
+     * Strips that are not [needed] are left out.
+     */
+    private suspend fun eachStrip(
+        image: ImageFile,
+        shared: Int = OVERLAP,
+        needed: (IntRange) -> Boolean = { true },
+        block: suspend (Strip) -> Unit,
+    ) {
+        // Only photos are this wide. They have far more pixels than it takes to read what is on them.
+        var sample = 1
+        while (image.width / sample > WIDEST) sample *= 2
+
+        suspend fun use(bitmap: Bitmap, top: Int, rows: IntRange) = try {
+            block(Strip(bitmap, top, rows, sample))
+        } finally {
+            bitmap.recycle()
+        }
+
+        if (image.height <= WHOLE_LIMIT * sample) {
+            if (needed(Strip.ALL)) use(image.whole(sample), 0, Strip.ALL)
+            return
+        }
+        val overlap = shared * sample
+        var top = 0
+        while (true) {
+            val bottom = minOf(top + TILE * sample, image.height)
+            val last = bottom == image.height
+            val rows = (if (top == 0) Int.MIN_VALUE else top + overlap / 2)..(if (last) Int.MAX_VALUE else bottom - overlap / 2 - 1)
+            if (needed(rows)) use(image.part(Box(0, top, image.width, bottom), sample), top, rows)
+            if (last) return
+            top += TILE * sample - overlap
+        }
+    }
+
+    // ---- codes ----
+
+    /** Looks for codes only. They have to be in one piece, and are as wide as they are tall, so a phone cannot show larger ones. */
+    private suspend fun findCodes(image: ImageFile): List<Code> {
+        val codes = ArrayList<Code>()
+        eachStrip(image, shared = TILE / 2) { codes += codesOn(it) }
+        return codes.distinctBy { it.text }
+    }
+
+    private suspend fun codesOn(strip: Strip): List<Code> {
+        if (minOf(strip.bitmap.width, strip.bitmap.height) < SMALLEST) return emptyList()
+        val found = try {
+            scanner.process(InputImage.fromBitmap(strip.bitmap, 0)).result()
+        } catch (e: Exception) {
+            // The text matters more. It must not get lost because of this.
+            Log.w(TAG, "Cannot look for QR codes", e)
+            return emptyList()
+        }
+        return found
+            .mapNotNull { code -> code.rawValue?.let { text -> code.boundingBox?.let { Code(text, strip.toImage(Box(it.left, it.top, it.right, it.bottom))) } } }
+            .filter { it.text.isNotBlank() && it.text.length <= LONGEST }
+            .distinctBy { it.text }
+    }
+
+    // ---- text ----
 
     private class Found(val line: Line, val sure: Boolean)
 
     private suspend fun detect(bitmap: Bitmap): List<Found> {
         currentCoroutineContext().ensureActive()
-        // Cannot be cancelled half way: the bitmap must not be recycled while it is still being read.
-        val result = suspendCoroutine<Text> { waiting ->
-            client.process(InputImage.fromBitmap(bitmap, 0))
-                .addOnSuccessListener { waiting.resume(it) }
-                .addOnFailureListener { waiting.resumeWithException(it) }
-        }
-        return result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+        if (minOf(bitmap.width, bitmap.height) < SMALLEST) return emptyList()
+        return reader.process(InputImage.fromBitmap(bitmap, 0)).result().textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.elements
                 .mapNotNull { e -> e.boundingBox?.let { b -> Word(Reading.corrected(e.text), Box(b.left, b.top, b.right, b.bottom)) } }
                 .filter { it.text.isNotBlank() }
@@ -139,6 +182,12 @@ class Ocr(private val context: Context) {
                     Found(read, !Reading.hasToBeExact(read.text) && line.elements.all { e -> e.symbols.all { it.confidence >= SURE } })
                 }
         }
+    }
+
+    /** Cannot be cancelled half way: the bitmap must not be recycled while it is still being read. */
+    private suspend fun <T> Task<T>.result(): T = suspendCoroutine { waiting ->
+        addOnSuccessListener { waiting.resume(it) }
+        addOnFailureListener { waiting.resumeWithException(it) }
     }
 
     /**
@@ -190,10 +239,10 @@ class Ocr(private val context: Context) {
         return Reading.closed(Snap.words(line, pixels, left, width))
     }
 
-    private fun open(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
-
     private companion object {
+        const val TAG = "Ocr"
         const val WHOLE_LIMIT = 4096
+        const val WIDEST = 2600
         const val TILE = 2400
         const val OVERLAP = 240
 
@@ -208,5 +257,8 @@ class Ocr(private val context: Context) {
 
         /** ML Kit refuses anything smaller. */
         const val SMALLEST = 32
+
+        /** No QR code holds more letters than this. */
+        const val LONGEST = 4300
     }
 }

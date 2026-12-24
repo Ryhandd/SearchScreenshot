@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import com.ryhandd.searchscreenshot.core.Kind
 
-/** A screenshot in the list. [id] is its media store id. */
+/** A screenshot in the list. [id] is its media store id, and [star] marks the favourites. */
 data class Shot(
     val id: Long,
     val name: String,
@@ -14,6 +14,7 @@ data class Shot(
     val height: Int,
     val size: Long,
     val kinds: Set<Kind>,
+    val star: Boolean,
 ) {
     val uri: Uri get() = uriOf(id)
 

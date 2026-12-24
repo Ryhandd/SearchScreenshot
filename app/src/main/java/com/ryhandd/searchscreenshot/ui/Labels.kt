@@ -6,7 +6,10 @@ import androidx.compose.ui.res.stringResource
 import com.ryhandd.searchscreenshot.R
 import com.ryhandd.searchscreenshot.core.DateRange
 import com.ryhandd.searchscreenshot.core.Kind
+import com.ryhandd.searchscreenshot.core.Numbers
 import com.ryhandd.searchscreenshot.core.Period
+import com.ryhandd.searchscreenshot.core.QrContent
+import com.ryhandd.searchscreenshot.data.Folder
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -25,6 +28,10 @@ private val YearDay = DateTimeFormatter.ofPattern("d MMM yyyy", Indonesian)
 private val MonthName = DateTimeFormatter.ofPattern("MMMM yyyy", Indonesian)
 
 fun number(n: Int): String = NumberFormat.getIntegerInstance(Indonesian).format(n)
+
+/** "8,4 MB", counted the way the settings of the phone do it. */
+fun megabytes(bytes: Long): String =
+    NumberFormat.getNumberInstance(Indonesian).apply { maximumFractionDigits = 1 }.format(bytes / 1_000_000.0) + " MB"
 
 private fun local(millis: Long) = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
 
@@ -48,6 +55,36 @@ val Kind.label: Int
         Kind.RECEIPT -> R.string.kind_receipt
         Kind.CHAT -> R.string.kind_chat
         Kind.LINK -> R.string.kind_link
+    }
+
+val Tab.label: Int
+    @StringRes get() = when (this) {
+        Tab.ALL -> R.string.kind_all
+        Tab.STAR -> R.string.kind_star
+        else -> kind!!.label
+    }
+
+val Numbers.What.label: Int
+    @StringRes get() = when (this) {
+        Numbers.What.PARCEL -> R.string.number_parcel
+        Numbers.What.ACCOUNT -> R.string.number_account
+        Numbers.What.VIRTUAL_ACCOUNT -> R.string.number_virtual_account
+        Numbers.What.AMOUNT -> R.string.number_amount
+    }
+
+/** Some of these name the network, so [QrContent.name] has to go with them. */
+val QrContent.label: Int
+    @StringRes get() = when (what) {
+        QrContent.What.LINK -> R.string.code_link
+        QrContent.What.WIFI -> R.string.code_wifi
+        QrContent.What.PAYMENT -> R.string.code_payment
+        QrContent.What.TEXT -> R.string.code_text
+    }
+
+val Folder.label: Int
+    @StringRes get() = when (this) {
+        Folder.WHATSAPP -> R.string.folder_whatsapp
+        Folder.DOWNLOAD -> R.string.folder_download
     }
 
 val Theme.label: Int

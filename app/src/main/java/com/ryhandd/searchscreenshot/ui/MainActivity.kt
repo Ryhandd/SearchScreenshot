@@ -5,23 +5,15 @@ import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
 import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -40,6 +32,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.SnackbarDuration
@@ -48,10 +41,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,7 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.core.view.WindowCompat
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -76,46 +67,30 @@ import com.ryhandd.searchscreenshot.data.Shot
 import com.ryhandd.searchscreenshot.scan.ScanService
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppActivity() {
 
     private val vm: MainViewModel by viewModels()
 
-    /** Library texts, such as the calendar, follow the language of the app instead of the phone. */
-    override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(base)
-        applyOverrideConfiguration(Configuration().apply { setLocale(Indonesian) })
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { vm.lock.enabled.collect { hideFromRecents(it) } }
         lifecycleScope.launch {
             // Android only lets it start while the app is visible.
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.longScan.collect { if (it) ScanService.start(this@MainActivity) } }
         }
-        setContent {
-            val theme by vm.looks.theme.collectAsStateWithLifecycle()
-            val dark = theme.isDark()
-            SideEffect { matchBars(dark) }
-            AppTheme(dark) { Root(this, vm) }
-        }
-    }
-
-    /** The clock and the buttons of Android lie on top of the app, so they have to stand out from it. */
-    private fun matchBars(dark: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
-        isAppearanceLightStatusBars = !dark
-        isAppearanceLightNavigationBars = !dark
+        show { Root(this, vm) }
     }
 
     override fun onStart() {
+        // The lock has to be in place before anything is drawn.
+        vm.lock.returned()
         super.onStart()
         vm.refreshAccess()
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) vm.lock.lockNow()
+        if (!isChangingConfigurations) vm.lock.left()
     }
 
     /** A locked app must not show its content in the list of recent apps either. */
@@ -126,14 +101,6 @@ class MainActivity : ComponentActivity() {
 
     val canAskForPhotos: Boolean
         get() = shouldShowRequestPermissionRationale(if (Build.VERSION.SDK_INT >= 33) READ_MEDIA_IMAGES else READ_EXTERNAL_STORAGE)
-
-    /** Returns false when no app can handle it. */
-    fun start(intent: Intent): Boolean = try {
-        startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
 }
 
 /** [depth] tells which way a screen slides in. */
@@ -141,7 +108,8 @@ private sealed class Screen(val depth: Int) {
     data object Welcome : Screen(0)
     data object Search : Screen(1)
     data object Settings : Screen(2)
-    data class Detail(val id: Long) : Screen(2)
+    data class Clean(val cleanup: Cleanup) : Screen(3)
+    data class Detail(val id: Long) : Screen(4)
 }
 
 private val PhotoPermissions = when {
@@ -152,6 +120,9 @@ private val PhotoPermissions = when {
 
 private const val SOURCE = "https://github.com/Ryhandd/SearchScreenshot"
 
+/** Android passes the whole list around in one message, which has to stay small. Whoever has more to delete does it in turns. */
+private const val MOST_AT_ONCE = 1000
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Root(activity: MainActivity, vm: MainViewModel) {
@@ -160,6 +131,7 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
     val access by vm.access.collectAsStateWithLifecycle()
     val opened by vm.opened.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -174,6 +146,7 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
     fun say(text: Int) {
         scope.launch { snackbar.showSnackbar(activity.getString(text)) }
     }
+    val apps = remember { OtherApps(activity, ::say) }
 
     // ---- photo access ----
 
@@ -183,7 +156,7 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
         canAsk = activity.canAskForPhotos
     }
     fun openPhoneSettings() {
-        activity.start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
+        apps.start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
     }
 
     val longScan by vm.longScan.collectAsStateWithLifecycle(false)
@@ -194,58 +167,37 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
 
     // ---- trash ----
 
-    /** The screenshot in the system's dialog: positive on its way to the trash, negative on its way back. */
-    var moving by rememberSaveable { mutableLongStateOf(0L) }
-    /** The one that can still be brought back with a tap. */
-    var trashed by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** The screenshots in the system's dialog, on their way to the trash or [back] from it. */
+    var moving by rememberSaveable { mutableStateOf(LongArray(0)) }
+    var back by rememberSaveable { mutableStateOf(false) }
+    /** Those that can still be brought back with a tap. */
+    var trashed by rememberSaveable { mutableStateOf(LongArray(0)) }
     val trash = rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
-        val id = moving
-        moving = 0L
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        if (id > 0) {
-            vm.trashed(id)
-            trashed = id
-        } else if (id < 0) {
+        val ids = moving
+        moving = LongArray(0)
+        if (result.resultCode != Activity.RESULT_OK || ids.isEmpty()) return@rememberLauncherForActivityResult
+        if (back) {
             vm.restored()
+        } else {
+            vm.trashed(ids.toList())
+            trashed = ids
         }
     }
-    fun move(id: Long, toTrash: Boolean) {
-        if (moving != 0L) return
-        moving = if (toTrash) id else -id
-        val request = MediaStore.createTrashRequest(activity.contentResolver, listOf(Shot.uriOf(id)), toTrash)
+    fun move(ids: List<Long>, toTrash: Boolean) {
+        if (moving.isNotEmpty() || ids.isEmpty()) return
+        val some = ids.take(MOST_AT_ONCE)
+        moving = some.toLongArray()
+        back = !toTrash
+        val request = MediaStore.createTrashRequest(activity.contentResolver, some.map(Shot::uriOf), toTrash)
         trash.launch(IntentSenderRequest.Builder(request.intentSender).build())
     }
     LaunchedEffect(trashed) {
-        val id = trashed ?: return@LaunchedEffect
-        val answer = snackbar.showSnackbar(
-            activity.getString(R.string.trashed), activity.getString(R.string.undo), duration = SnackbarDuration.Long,
-        )
-        if (answer == SnackbarResult.ActionPerformed) move(id, toTrash = false)
-        trashed = null
-    }
-
-    // ---- what a screenshot is good for ----
-
-    fun copy(text: String) {
-        activity.getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.app_name), text))
-        // Since Android 13 the system shows its own confirmation.
-        if (Build.VERSION.SDK_INT < 33) say(R.string.copied)
-    }
-
-    fun openLink(link: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)
-        if (!activity.start(intent)) say(R.string.no_app_for_link)
-    }
-
-    fun share(shot: Shot) {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/*"
-            putExtra(Intent.EXTRA_STREAM, shot.uri)
-            clipData = ClipData.newUri(activity.contentResolver, shot.name, shot.uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        activity.start(Intent.createChooser(send, null))
+        val ids = trashed
+        if (ids.isEmpty()) return@LaunchedEffect
+        val text = if (ids.size == 1) activity.getString(R.string.trashed) else activity.getString(R.string.trashed_many, number(ids.size))
+        val answer = snackbar.showSnackbar(text, activity.getString(R.string.undo), duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) move(ids.toList(), toTrash = false)
+        trashed = LongArray(0)
     }
 
     Box(
@@ -261,6 +213,7 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
             val screen: Screen = when {
                 access == Access.NONE -> Screen.Welcome
                 opened != null -> Screen.Detail(opened!!)
+                vm.cleanup != null -> Screen.Clean(vm.cleanup!!)
                 settings -> Screen.Settings
                 else -> Screen.Search
             }
@@ -278,11 +231,15 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
                     Screen.Welcome -> WelcomeScreen(denied, canAsk, { permission.launch(PhotoPermissions) }, ::openPhoneSettings)
                     Screen.Search -> screens.SaveableStateProvider("search") {
                         SearchScreen(
-                            vm = vm,
-                            onOpen = { vm.open(it) },
-                            onSettings = { settings = true },
-                            onPeriod = { choosingPeriod = true },
-                            onMoreAccess = { permission.launch(PhotoPermissions) },
+                            vm,
+                            SearchActions(
+                                open = { id, list -> vm.open(id, list.map { it.id }) },
+                                settings = { settings = true },
+                                period = { choosingPeriod = true },
+                                moreAccess = { permission.launch(PhotoPermissions) },
+                                share = { shots -> apps.share(shots.map { it.uri }) },
+                                delete = { shots -> move(shots.map { it.id }, toTrash = true) },
+                            ),
                         )
                     }
                     Screen.Settings -> {
@@ -292,23 +249,37 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
                             SettingsActions(
                                 back = { settings = false },
                                 lock = { on -> vm.lock.setEnabled(activity, on) },
-                                phoneSecurity = { activity.start(Intent(Settings.ACTION_SECURITY_SETTINGS)) },
+                                phoneSecurity = { apps.start(Intent(Settings.ACTION_SECURITY_SETTINGS)) },
                                 access = { if (access == Access.PARTIAL) permission.launch(PhotoPermissions) else openPhoneSettings() },
-                                source = { openLink(SOURCE) },
+                                cleanup = vm::cleanUp,
+                                source = { apps.openLink(SOURCE) },
+                            ),
+                        )
+                    }
+                    is Screen.Clean -> {
+                        BackHandler { vm.cleanedUp() }
+                        CleanupScreen(
+                            vm,
+                            shown.cleanup,
+                            CleanupActions(
+                                back = vm::cleanedUp,
+                                open = { id, list -> vm.open(id, list.map { it.id }) },
+                                delete = { shots -> move(shots.map { it.id }, toTrash = true) },
                             ),
                         )
                     }
                     is Screen.Detail -> {
-                        BackHandler { vm.open(null) }
+                        BackHandler { vm.close() }
                         DetailScreen(
                             vm,
                             shown.id,
                             DetailActions(
-                                back = { vm.open(null) },
-                                copy = ::copy,
-                                links = { found -> if (found.size == 1) openLink(found.first()) else links = found },
-                                share = ::share,
-                                delete = { move(it.id, toTrash = true) },
+                                back = vm::close,
+                                copy = apps::copy,
+                                links = { found -> if (found.size == 1) apps.openLink(found.first()) else links = found },
+                                share = { apps.share(listOf(it)) },
+                                delete = { move(listOf(it), toTrash = true) },
+                                coverFailed = { say(R.string.cover_failed) },
                             ),
                         )
                     }
@@ -331,13 +302,16 @@ private fun Root(activity: MainActivity, vm: MainViewModel) {
                 )
             }
             if (links.isNotEmpty()) {
-                LinksSheet(links, onOpen = { openLink(it); links = emptyList() }, onDismiss = { links = emptyList() })
+                LinksSheet(links, onOpen = { apps.openLink(it); links = emptyList() }, onDismiss = { links = emptyList() })
             }
+            // Some screens have buttons down there, which must stay within reach.
+            val buttons = screen is Screen.Clean || screen == Screen.Search && selected.isNotEmpty()
             SnackbarHost(
                 snackbar,
                 Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = if (buttons) 80.dp else 0.dp)
                     .testTag("message"),
             )
         }

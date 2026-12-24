@@ -11,8 +11,8 @@ import com.ryhandd.searchscreenshot.core.NameDate
 import java.time.Instant
 import java.time.ZoneId
 
-/** Reads the list of screenshots from the phone's media store. */
-class MediaScreens(private val context: Context) {
+/** Reads the list of screenshots, and of the pictures in the chosen [folders], from the phone's media store. */
+class MediaScreens(private val context: Context, private val folders: Folders) {
 
     enum class Access { NONE, PARTIAL, FULL }
 
@@ -34,8 +34,9 @@ class MediaScreens(private val context: Context) {
             Media._ID, Media.DISPLAY_NAME, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DATE_MODIFIED,
             Media.SIZE, Media.WIDTH, Media.HEIGHT,
         )
-        val where = FOLDERS.joinToString(" OR ") { "${Media.RELATIVE_PATH} LIKE ?" } + " OR ${Media.DISPLAY_NAME} LIKE ?"
-        val args = (FOLDERS.map { "%$it%" } + "Screenshot%").toTypedArray()
+        val places = SCREENSHOTS.map { "%$it%" } + folders.on.value.flatMap { it.paths }
+        val where = places.joinToString(" OR ") { "${Media.RELATIVE_PATH} LIKE ?" } + " OR ${Media.DISPLAY_NAME} LIKE ?"
+        val args = (places + "Screenshot%").toTypedArray()
         val cursor = context.contentResolver.query(Media.EXTERNAL_CONTENT_URI, columns, where, args, null) ?: return null
         val zone = ZoneId.systemDefault()
         val now = Instant.now()
@@ -53,6 +54,6 @@ class MediaScreens(private val context: Context) {
 
     private companion object {
         /** Folder names used by phone makers. LIKE ignores case. */
-        val FOLDERS = listOf("screenshot", "screen shot", "screencapture", "tangkapan layar")
+        val SCREENSHOTS = listOf("screenshot", "screen shot", "screencapture", "tangkapan layar")
     }
 }

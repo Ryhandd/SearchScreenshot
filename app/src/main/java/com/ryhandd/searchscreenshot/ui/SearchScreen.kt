@@ -1,26 +1,19 @@
 package com.ryhandd.searchscreenshot.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,20 +21,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -59,67 +51,76 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryhandd.searchscreenshot.R
-import com.ryhandd.searchscreenshot.core.Crop
-import com.ryhandd.searchscreenshot.core.Kind
 import com.ryhandd.searchscreenshot.core.Period
 import com.ryhandd.searchscreenshot.core.Query
 import com.ryhandd.searchscreenshot.data.MediaScreens.Access
 import com.ryhandd.searchscreenshot.data.Shot
 import com.ryhandd.searchscreenshot.scan.Scanner
-import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 
-private val Side = 16.dp
+/** What leads out of the search screen. */
+class SearchActions(
+    val open: (Long, List<Shot>) -> Unit,
+    val settings: () -> Unit,
+    val period: () -> Unit,
+    val moreAccess: () -> Unit,
+    val share: (List<Shot>) -> Unit,
+    val delete: (List<Shot>) -> Unit,
+)
 
 @Composable
-fun SearchScreen(
-    vm: MainViewModel,
-    onOpen: (Long) -> Unit,
-    onSettings: () -> Unit,
-    onPeriod: () -> Unit,
-    onMoreAccess: () -> Unit,
-) {
+fun SearchScreen(vm: MainViewModel, actions: SearchActions) {
     val text by vm.text.collectAsStateWithLifecycle()
-    val kind by vm.kind.collectAsStateWithLifecycle()
+    val tab by vm.tab.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
+    val searches by vm.searches.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val selected by vm.selected.collectAsStateWithLifecycle()
+
+    val list = results?.of(tab).orEmpty()
+    // Whatever is no longer in the list must not be deleted along with the rest.
+    val picked = remember(list, selected) { if (selected.isEmpty()) emptyList() else list.filter { it.id in selected } }
+    val picking = picked.isNotEmpty()
 
     val gallery = rememberLazyGridState()
     val strips = rememberLazyGridState()
 
     // A new search starts at the top. Results that only grew during a scan stay where they are,
     // and so does the gallery when a search is over.
-    var shown by remember { mutableStateOf<Triple<Query, Kind?, Period>?>(null) }
-    LaunchedEffect(results, kind) {
-        val now = results?.let { Triple(it.query, kind, it.period) } ?: return@LaunchedEffect
+    var shown by remember { mutableStateOf<Triple<Query, Tab, Period>?>(null) }
+    LaunchedEffect(results, tab) {
+        val now = results?.let { Triple(it.query, tab, it.period) } ?: return@LaunchedEffect
         val before = shown
         shown = now
         if (before == null || before == now) return@LaunchedEffect
@@ -127,11 +128,46 @@ fun SearchScreen(
         if (before.second != now.second || before.third != now.third) gallery.scrollToItem(0)
     }
 
-    // Going back leaves the search first, and only then the app.
-    BackHandler(text.isNotEmpty() || kind != null || period != Period.All) {
+    // Earlier searches are offered as long as the field waits for the first letter.
+    val focus = LocalFocusManager.current
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    var typing by remember { mutableStateOf(false) }
+    val remembering = typing && text.isEmpty() && searches.isNotEmpty()
+    LaunchedEffect(remembering) {
+        if (!remembering) return@LaunchedEffect
+        // Whoever puts the keyboard away without typing anything wants the list back.
+        val keyboard = snapshotFlow { ime.getBottom(density) > 0 }
+        keyboard.first { it }
+        keyboard.first { !it }
+        focus.clearFocus()
+    }
+
+    // Going back leaves the search first, and only then the app. The last of these comes first.
+    BackHandler(text.isNotEmpty() || tab != Tab.ALL || period != Period.All) {
         vm.type("")
         vm.clearFilters()
     }
+    BackHandler(remembering) { focus.clearFocus() }
+    BackHandler(picking) { vm.select(emptySet()) }
+
+    val touch = Touch(
+        picked = selected,
+        picking = picking,
+        onTap = { id ->
+            if (picking) {
+                vm.toggle(id)
+            } else {
+                vm.remember(text)
+                actions.open(id, list)
+            }
+        },
+        onHold = { id ->
+            focus.clearFocus()
+            vm.toggle(id)
+        },
+        hold = R.string.select,
+    )
 
     Column(
         Modifier
@@ -140,17 +176,61 @@ fun SearchScreen(
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .statusBarsPadding(),
     ) {
-        SearchField(text, vm::type, onSettings)
-        KindTabs(results, kind, vm::show)
-        SummaryRow(results?.of(kind)?.size, results?.query?.isEmpty != false, period, onPeriod)
-        if (access == Access.PARTIAL) PartialAccess(onMoreAccess)
-        ScanProgress(scan)
-        results?.let { found ->
-            val list = found.of(kind)
-            when {
-                list.isNotEmpty() && found.query.isEmpty -> Gallery(vm, list, gallery, onOpen)
-                list.isNotEmpty() -> Strips(vm, list, found.query, strips, onOpen)
-                else -> NothingFound(found.query.isEmpty, text.trim(), kind != null || period != Period.All, scan, vm::clearFilters)
+        if (picking) {
+            SelectionBar(picked.size, onClose = { vm.select(emptySet()) }, onAll = { vm.select(list.map { it.id }) })
+        } else {
+            SearchField(
+                text = text,
+                onType = vm::type,
+                onTyping = { typing = it },
+                onSearch = {
+                    vm.remember(text)
+                    focus.clearFocus()
+                },
+                onClear = {
+                    vm.type("")
+                    if (ime.getBottom(density) == 0) focus.clearFocus()
+                },
+                onSettings = actions.settings,
+            )
+        }
+        if (remembering) {
+            SearchHistory(
+                searches,
+                onPick = {
+                    vm.type(it)
+                    vm.remember(it)
+                    focus.clearFocus()
+                },
+                onForget = vm::forget,
+                onForgetAll = vm::forgetAllSearches,
+            )
+        } else {
+            // Another tab or date would hide what is picked, so they have to wait.
+            Tabs(results, tab, !picking, vm::show)
+            SummaryRow(results?.of(tab)?.size, results?.query?.isEmpty != false, folders.isNotEmpty(), period, !picking, actions.period)
+            if (access == Access.PARTIAL) PartialAccess(actions.moreAccess)
+            ScanProgress(scan)
+            results?.let { found ->
+                val area = Modifier.weight(1f)
+                when {
+                    list.isNotEmpty() && found.query.isEmpty -> Gallery(vm.images, list, gallery, touch, picking, area)
+                    list.isNotEmpty() -> Strips(vm.images, list, found.query, strips, touch, picking, area)
+                    tab == Tab.STAR && found.query.isEmpty && period == Period.All -> NoFavourites()
+                    else -> NothingFound(found.query.isEmpty, text.trim(), tab != Tab.ALL || period != Period.All, scan, vm::clearFilters)
+                }
+            }
+            if (picking) {
+                val starred = picked.all { it.star }
+                SelectionActions(
+                    starred,
+                    onShare = { actions.share(picked) },
+                    onStar = {
+                        vm.star(picked.map { it.id }, !starred)
+                        vm.select(emptySet())
+                    },
+                    onDelete = { actions.delete(picked) },
+                )
             }
         }
     }
@@ -159,9 +239,15 @@ fun SearchScreen(
 // ---- top ----
 
 @Composable
-private fun SearchField(text: String, onType: (String) -> Unit, onSettings: () -> Unit) {
+private fun SearchField(
+    text: String,
+    onType: (String) -> Unit,
+    onTyping: (Boolean) -> Unit,
+    onSearch: () -> Unit,
+    onClear: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val colors = palette
-    val focus = LocalFocusManager.current
     var typedWidth by remember { mutableFloatStateOf(0f) }
     Row(
         Modifier
@@ -190,6 +276,7 @@ private fun SearchField(text: String, onType: (String) -> Unit, onSettings: () -
                         drawPath(markerPath(Rect(0f, inset, width, size.height - inset)), colors.marker)
                     }
                 }
+                .onFocusChanged { onTyping(it.isFocused) }
                 .testTag("search")
                 .semantics { contentDescription = hint },
             singleLine = true,
@@ -201,7 +288,7 @@ private fun SearchField(text: String, onType: (String) -> Unit, onSettings: () -
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Search,
             ),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) {
@@ -216,31 +303,131 @@ private fun SearchField(text: String, onType: (String) -> Unit, onSettings: () -
                 Icon(Icons.Settings, stringResource(R.string.settings), tint = colors.ink)
             }
         } else {
-            IconButton({ onType("") }, Modifier.testTag("clear")) {
+            IconButton(onClear, Modifier.testTag("clear")) {
                 Icon(Icons.Close, stringResource(R.string.search_clear), tint = colors.ink)
             }
         }
     }
 }
 
+/** Takes the place of the search field, at the same size, while screenshots are being picked. */
 @Composable
-private fun KindTabs(results: Results?, selected: Kind?, onSelect: (Kind?) -> Unit) {
+private fun SelectionBar(count: Int, onClose: () -> Unit, onAll: () -> Unit) {
+    val colors = palette
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .padding(start = Side, end = Side, top = 8.dp)
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clip(shape)
+            .background(colors.marker)
+            .border(1.6.dp, colors.onMarker, shape)
+            .padding(horizontal = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClose, Modifier.testTag("select_close")) {
+            Icon(Icons.Close, stringResource(R.string.select_close), tint = colors.onMarker)
+        }
+        Text(
+            stringResource(R.string.selected, number(count)),
+            Modifier.weight(1f).padding(start = 4.dp).testTag("selected").semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.onMarker,
+        )
+        TextButton(onAll, Modifier.heightIn(min = 48.dp).testTag("select_all")) {
+            Text(stringResource(R.string.select_all), style = MaterialTheme.typography.labelMedium, color = colors.onMarker)
+        }
+    }
+}
+
+/** What can be done with all picked screenshots at once. */
+@Composable
+private fun SelectionActions(starred: Boolean, onShare: () -> Unit, onStar: () -> Unit, onDelete: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+            .background(palette.surface)
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        Action(Icons.Share, stringResource(R.string.share), "share", true, onShare)
+        Action(Icons.Star, stringResource(if (starred) R.string.star_remove else R.string.kind_star), "star", true, onStar)
+        Action(Icons.Delete, stringResource(R.string.delete), "delete", true, onDelete)
+    }
+}
+
+/** Earlier searches, the latest on top. */
+@Composable
+private fun SearchHistory(searches: List<String>, onPick: (String) -> Unit, onForget: (String) -> Unit, onForgetAll: () -> Unit) {
+    val bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+    LazyColumn(Modifier.fillMaxSize().testTag("history"), contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
+        item(key = "") {
+            Row(Modifier.fillMaxWidth().padding(start = Side, end = Side - 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.history_title),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.ink,
+                )
+                TextButton(onForgetAll, Modifier.heightIn(min = 48.dp).testTag("history_clear")) {
+                    Text(stringResource(R.string.history_clear), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        items(searches, key = { it }) { search ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("history_entry")
+                    .clickable(role = Role.Button) { onPick(search) }
+                    .heightIn(min = 52.dp)
+                    .padding(start = Side, end = Side - 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Clock, null, tint = palette.muted)
+                Text(
+                    search,
+                    Modifier.weight(1f).padding(horizontal = 14.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton({ onForget(search) }, Modifier.testTag("history_remove")) {
+                    Icon(Icons.Close, stringResource(R.string.history_remove, search), Modifier.size(20.dp), tint = palette.muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tabs(results: Results?, selected: Tab, enabled: Boolean, onSelect: (Tab) -> Unit) {
+    val scroll = rememberScrollState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .fadedEdges(scroll, palette.paper)
+            .horizontalScroll(scroll)
             .selectableGroup()
             .padding(horizontal = Side - 9.dp),
     ) {
-        for (kind in listOf<Kind?>(null) + Kind.entries) {
-            val count = results?.of(kind)?.size ?: 0
-            val active = kind == selected
+        for (tab in Tab.entries) {
+            val count = results?.of(tab)?.size ?: 0
+            val active = tab == selected
             val colors = palette
-            val label = stringResource(kind?.label ?: R.string.kind_all)
+            val label = stringResource(tab.label)
+            // The last ones may be cut off on a narrow screen.
+            val view = remember { BringIntoViewRequester() }
+            LaunchedEffect(active) { if (active) view.bringIntoView() }
             Row(
                 Modifier
-                    .testTag("kind_${kind?.name ?: "ALL"}")
-                    .selectable(active, role = Role.Tab) { onSelect(kind) }
+                    .bringIntoViewRequester(view)
+                    .testTag("kind_${tab.name}")
+                    .selectable(active, enabled = enabled, role = Role.Tab) { onSelect(tab) }
+                    .alpha(if (enabled || active) 1f else 0.45f)
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 9.dp)
                     .drawBehind {
@@ -251,33 +438,40 @@ private fun KindTabs(results: Results?, selected: Kind?, onSelect: (Kind?) -> Un
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (active || results?.query?.isEmpty == false) "$label ${number(count)}" else label,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (active) colors.ink else colors.muted,
-                )
+                val counted = active || results?.query?.isEmpty == false
+                val color = if (active) colors.ink else colors.muted
+                // The word "Favorit" would push the last tab off the screen of most phones.
+                if (tab == Tab.STAR) {
+                    Box(Modifier.padding(end = if (counted) 4.dp else 0.dp).size(20.dp)) {
+                        if (active) Icon(Icons.StarFilled, null, tint = colors.marker)
+                        Icon(Icons.Star, label, tint = color)
+                    }
+                }
+                val text = listOfNotNull(label.takeIf { tab != Tab.STAR }, number(count).takeIf { counted }).joinToString(" ")
+                if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.titleSmall, color = color)
             }
         }
     }
 }
 
 @Composable
-private fun SummaryRow(count: Int?, everything: Boolean, period: Period, onPeriod: () -> Unit) {
+private fun SummaryRow(count: Int?, everything: Boolean, mixed: Boolean, period: Period, enabled: Boolean, onPeriod: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = Side, end = Side - 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val text = when {
             count == null -> ""
-            everything -> stringResource(R.string.count_all, number(count))
-            else -> stringResource(R.string.count_found, number(count))
+            everything -> stringResource(if (mixed) R.string.count_all_mixed else R.string.count_all, number(count))
+            else -> stringResource(if (mixed) R.string.count_found_mixed else R.string.count_found, number(count))
         }
         Text(text, Modifier.weight(1f).testTag("summary"), style = MaterialTheme.typography.bodySmall, color = palette.muted)
         Row(
             Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .testTag("period")
-                .clickable(role = Role.Button, onClick = onPeriod)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onPeriod)
+                .alpha(if (enabled) 1f else 0.45f)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -323,138 +517,16 @@ private fun ScanProgress(scan: Scanner.State) {
     }
 }
 
-// ---- lists ----
-
-@Composable
-private fun listPadding(): PaddingValues {
-    val bottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
-    return PaddingValues(start = Side, end = Side, top = 4.dp, bottom = bottom + 24.dp)
-}
-
-/** Everything, newest first, grouped by month. */
-@Composable
-private fun Gallery(vm: MainViewModel, shots: List<Shot>, grid: LazyGridState, onOpen: (Long) -> Unit) {
-    val months = remember(shots) { shots.groupBy { monthOf(it.taken) }.toList() }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(100.dp),
-        state = grid,
-        modifier = Modifier.fillMaxSize().testTag("gallery"),
-        contentPadding = listPadding(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for ((month, group) in months) {
-            item(key = month, span = { GridItemSpan(maxLineSpan) }, contentType = "month") {
-                Text(
-                    month,
-                    Modifier.padding(top = 10.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.ink,
-                )
-            }
-            items(group, key = { it.id }, contentType = { "thumbnail" }) { shot -> Thumbnail(vm, shot, onOpen) }
-        }
-    }
-}
-
-@Composable
-private fun Thumbnail(vm: MainViewModel, shot: Shot, onOpen: (Long) -> Unit) {
-    val about = stringResource(R.string.screenshot_about, kindsText(shot.kinds), fullTime(shot.taken))
-    BoxWithConstraints(
-        Modifier
-            .aspectRatio(0.58f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(palette.surface)
-            .border(1.dp, palette.line, RoundedCornerShape(8.dp))
-            .testTag("thumbnail")
-            .clickable(role = Role.Button) { onOpen(shot.id) }
-            .semantics { contentDescription = about },
-    ) {
-        val width = constraints.maxWidth
-        val image by produceState<ImageBitmap?>(null, shot.id, width) {
-            value = vm.images.thumbnail(shot, width)
-        }
-        image?.let { Image(it, null, Modifier.fillMaxSize(), Alignment.TopCenter, ContentScale.Crop) }
-    }
-}
-
-/** Search results: the piece of each screenshot around the match, with the marker over it. */
-@Composable
-private fun Strips(vm: MainViewModel, shots: List<Shot>, query: Query, grid: LazyGridState, onOpen: (Long) -> Unit) {
-    val focus = LocalFocusManager.current
-    // Scrolling through the results puts the keyboard away.
-    val dragged by grid.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(dragged) { if (dragged) focus.clearFocus() }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(300.dp),
-        state = grid,
-        modifier = Modifier.fillMaxSize().testTag("strips"),
-        contentPadding = listPadding(),
-        horizontalArrangement = Arrangement.spacedBy(Side),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        items(shots, key = { it.id }, contentType = { "strip" }) { shot -> StripItem(vm, shot, query, onOpen) }
-    }
-}
-
-@Composable
-private fun StripItem(vm: MainViewModel, shot: Shot, query: Query, onOpen: (Long) -> Unit) {
-    val colors = palette
-    val shape = RoundedCornerShape(12.dp)
-    var strip by remember(shot.id) { mutableStateOf<Strip?>(null) }
-    val swipe = remember(shot.id) { Animatable(0f) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .testTag("strip")
-            .clip(shape)
-            .clickable(role = Role.Button) { onOpen(shot.id) },
-    ) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f / Crop.RATIO)
-                .clip(shape)
-                .background(colors.surface)
-                .border(1.dp, colors.line, shape),
-        ) {
-            val width = constraints.maxWidth
-            LaunchedEffect(shot.id, query, width) {
-                strip = vm.images.strip(shot.id, query, width) ?: return@LaunchedEffect
-                swipe.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
-            }
-            strip?.let { s ->
-                Canvas(Modifier.fillMaxSize()) {
-                    val scale = size.width / s.crop.width
-                    val area = Rect(0f, 0f, size.width, s.crop.height * scale)
-                    drawImage(s.image, dstOffset = IntOffset.Zero, dstSize = IntSize(area.width.roundToInt(), area.height.roundToInt()))
-                    for (mark in s.marks) {
-                        val b = mark.box
-                        val text = Rect(
-                            (b.left - s.crop.left) * scale, (b.top - s.crop.top) * scale,
-                            (b.right - s.crop.left) * scale, (b.bottom - s.crop.top) * scale,
-                        )
-                        markerStroke(text, colors.marker, swipe.value, s.image.takeIf { mark.onDark }, area)
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 7.dp, bottom = 2.dp)) {
-            val matches = strip?.matches ?: 0
-            Text(
-                kindsText(shot.kinds) + if (matches > 1) stringResource(R.string.more_matches, matches) else "",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(shortTime(shot.taken), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        }
-    }
-}
-
 // ---- empty ----
+
+@Composable
+private fun NoFavourites() {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 36.dp).testTag("empty")) {
+        Text(stringResource(R.string.empty_star_title), style = MaterialTheme.typography.headlineSmall, color = palette.ink)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.empty_star_body), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
+    }
+}
 
 @Composable
 private fun NothingFound(everything: Boolean, typed: String, filtered: Boolean, scan: Scanner.State, onClear: () -> Unit) {
@@ -479,7 +551,7 @@ private fun NothingFound(everything: Boolean, typed: String, filtered: Boolean, 
         }
         if (filtered) {
             Spacer(Modifier.height(16.dp))
-            InkButton(stringResource(R.string.clear_filters), Modifier.testTag("clear_filters"), onClear)
+            InkButton(stringResource(R.string.clear_filters), Modifier.testTag("clear_filters"), onClick = onClear)
         }
     }
 }

@@ -25,6 +25,7 @@
     <string name="search_hint">Cari teks di screenshot</string>
     <string name="search_clear">Hapus kata pencarian</string>
     <string name="kind_all">Semua</string>
+    <string name="kind_star">Favorit</string>
     <string name="kind_transaction">Transaksi</string>
     <string name="kind_receipt">Resi</string>
     <string name="kind_chat">Chat</string>
@@ -32,15 +33,20 @@
     <string name="kind_other">Lainnya</string>
     <string name="count_all">%1$s screenshot</string>
     <string name="count_found">%1$s screenshot cocok</string>
+    <!-- When pictures from other folders are among them -->
+    <string name="count_all_mixed">%1$s gambar</string>
+    <string name="count_found_mixed">%1$s gambar cocok</string>
     <string name="more_matches">" (%1$d cocok)"</string>
     <string name="scan_progress">Membaca teks, %1$s dari %2$s selesai</string>
-    <string name="scan_checking">Semua sudah bisa dicari. Teks yang kurang jelas dibaca ulang, %1$s lagi.</string>
+    <string name="scan_checking">Semua sudah bisa dicari. Teks yang kurang jelas dan kode QR dicek, %1$s lagi.</string>
     <string name="scan_leave">Boleh ditinggal, membacanya tetap jalan.</string>
     <string name="partial_access">Hanya sebagian foto yang boleh dibaca.</string>
     <string name="partial_access_button">Ubah</string>
     <string name="screenshot_about">Screenshot %1$s, %2$s</string>
     <string name="empty_title">Belum ada screenshot</string>
     <string name="empty_body">Screenshot baru otomatis muncul di sini dan langsung bisa dicari.</string>
+    <string name="empty_star_title">Belum ada favorit</string>
+    <string name="empty_star_body">Ketuk bintang saat screenshot dibuka, nanti muncul di sini.</string>
     <string name="nothing_title">Tidak ketemu</string>
     <string name="nothing_body">Tidak ada screenshot yang berisi “%1$s”. Coba kata yang lebih pendek.</string>
     <string name="nothing_body_filtered">“%1$s” tidak ada di jenis atau tanggal yang dipilih.</string>
@@ -48,12 +54,26 @@
     <string name="nothing_still_reading">%1$s screenshot masih dibaca, jadi hasilnya bisa bertambah.</string>
     <string name="clear_filters">Hapus filter</string>
 
+    <!-- Earlier searches -->
+    <string name="history_title">Riwayat pencarian</string>
+    <string name="history_clear">Hapus semua</string>
+    <string name="history_remove">Hapus “%1$s” dari riwayat</string>
+
+    <!-- Several screenshots at once -->
+    <string name="select">Pilih</string>
+    <string name="select_all">Pilih semua</string>
+    <string name="select_none">Batal pilih</string>
+    <string name="select_close">Selesai memilih</string>
+    <string name="selected">%1$s dipilih</string>
+    <string name="star_remove">Batal favorit</string>
+    <string name="too_many_to_share">Paling banyak 500 gambar sekali dibagikan</string>
+
     <!-- Notification while a long scan is running -->
     <string name="notification_channel">Membaca screenshot</string>
     <string name="notification_reading">Membaca teks di screenshot</string>
     <string name="notification_reading_body">%1$s dari %2$s selesai</string>
     <string name="notification_checking">Semua screenshot sudah bisa dicari</string>
-    <string name="notification_checking_body">Teks yang kurang jelas dibaca ulang, %1$s lagi</string>
+    <string name="notification_checking_body">Teks yang kurang jelas dan kode QR dicek, %1$s lagi</string>
 
     <!-- Date filter -->
     <string name="period_title">Tanggal screenshot</string>
@@ -71,13 +91,16 @@
     <string name="back">Kembali</string>
     <string name="screenshot">Screenshot</string>
     <string name="screenshot_gone">Screenshot ini sudah tidak ada di HP.</string>
-    <string name="copy_all">Salin teks</string>
-    <string name="copy_picked">Salin pilihan</string>
-    <string name="open_link">Buka link</string>
+    <string name="open">Buka</string>
+    <string name="copy">Salin</string>
+    <string name="link">Link</string>
+    <string name="cover">Sensor</string>
     <string name="share">Bagikan</string>
     <string name="delete">Hapus</string>
     <string name="not_read_yet">Teksnya belum selesai dibaca.</string>
+    <string name="read_failed">Teksnya gagal dibaca.</string>
     <string name="no_text">Tidak ada teks di gambar ini.</string>
+    <string name="only_code">Hanya ada kode QR di gambar ini.</string>
     <string name="tap_to_pick">Ketuk baris teks untuk menyalin sebagian saja.</string>
     <string name="lines_picked">%1$d baris dipilih</string>
     <string name="matches">%1$d cocok:</string>
@@ -86,8 +109,32 @@
     <string name="links_title">Link di screenshot ini</string>
     <string name="copied">Teks disalin</string>
     <string name="trashed">Dipindah ke sampah</string>
+    <string name="trashed_many">%1$s gambar dipindah ke sampah</string>
     <string name="undo">Urungkan</string>
     <string name="no_app_for_link">Tidak ada aplikasi yang bisa membuka link ini</string>
+
+    <!-- What is worth copying on its own -->
+    <string name="number_parcel">Nomor resi</string>
+    <string name="number_account">Nomor rekening</string>
+    <string name="number_virtual_account">Virtual account</string>
+    <string name="number_amount">Jumlah</string>
+    <string name="code_link">Link di kode QR</string>
+    <string name="code_wifi">WiFi %1$s</string>
+    <string name="code_payment">QRIS</string>
+    <string name="code_text">Isi kode QR</string>
+
+    <!-- Covering parts before sharing -->
+    <string name="cover_hint">Ketuk baris yang mau ditutup. Aslinya tidak berubah.</string>
+    <string name="cover_count">%1$d bagian ditutup di salinan yang dibagikan.</string>
+    <string name="cover_busy">Menyiapkan</string>
+    <string name="cover_failed">Salinannya gagal dibuat</string>
+
+    <!-- A picture shared from another app -->
+    <string name="receive_label">Baca teks (SSS)</string>
+    <string name="receive_title">Teks di gambar</string>
+    <string name="receive_reading">Membaca teks</string>
+    <string name="receive_failed">Gambar ini tidak bisa dibuka.</string>
+    <string name="receive_again">Coba bagikan lagi dari aplikasi asalnya.</string>
 
     <!-- Lock -->
     <string name="lock_prompt_open">Buka SearchScreenshot</string>
@@ -104,15 +151,42 @@
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="settings_lock">Kunci aplikasi</string>
-    <string name="settings_lock_body">Minta sidik jari, wajah, atau PIN HP tiap kali aplikasi dibuka.</string>
+    <string name="settings_lock_body">Minta sidik jari, wajah, atau PIN HP untuk membuka aplikasi.</string>
     <string name="settings_lock_missing">Pasang kunci layar di HP dulu. Ketuk untuk membuka pengaturannya.</string>
+    <string name="settings_lock_delay">Kunci setelah ditinggal</string>
+    <string name="lock_delay_none">Langsung</string>
+    <string name="lock_delay_minutes">%1$d menit</string>
     <string name="settings_access">Akses foto</string>
     <string name="settings_access_full">Semua foto. Yang dibaca hanya screenshot.</string>
+    <string name="settings_access_folders">Semua foto. Yang dibaca screenshot dan folder yang dinyalakan di bawah.</string>
     <string name="settings_access_partial">Hanya foto yang dipilih. Ketuk untuk mengubah.</string>
+    <string name="folder_whatsapp">Gambar WhatsApp</string>
+    <string name="folder_whatsapp_body">Gambar yang diterima dan dikirim ikut dibaca.</string>
+    <string name="folder_download">Folder Download</string>
+    <string name="folder_download_body">Gambar yang diunduh ikut dibaca.</string>
     <string name="settings_index">Screenshot yang sudah dibaca</string>
+    <string name="settings_index_mixed">Gambar yang sudah dibaca</string>
     <string name="settings_index_body">%1$s dari %2$s</string>
+    <string name="settings_cleanup_body">Cari gambar kembar dan yang sudah lama, lalu hapus sekaligus.</string>
     <string name="settings_offline">Tanpa internet</string>
     <string name="settings_offline_body">Aplikasi ini tidak punya izin internet. Gambar dan teksnya tidak dikirim ke mana pun.</string>
     <string name="settings_version">Versi %1$s</string>
     <string name="settings_source">Lihat kode sumber di GitHub</string>
+
+    <!-- Clean-up -->
+    <string name="cleanup">Bersih-bersih</string>
+    <string name="cleanup_twins">Kembar</string>
+    <string name="cleanup_old">Lama</string>
+    <string name="cleanup_looking">Mencari gambar yang isinya sama</string>
+    <string name="cleanup_twins_hint">Satu dari tiap kelompok disimpan, sisanya sudah dipilih. Tahan gambar untuk membukanya.</string>
+    <string name="cleanup_group">%1$s gambar sama</string>
+    <string name="cleanup_kept">Disimpan</string>
+    <string name="cleanup_no_twins">Tidak ada yang kembar</string>
+    <string name="cleanup_no_twins_body">Tidak ada dua gambar yang isinya sama.</string>
+    <string name="cleanup_months">%1$d bulan</string>
+    <string name="cleanup_old_hint">%1$s gambar lebih lama dari itu, di luar favorit.</string>
+    <string name="cleanup_no_old">Belum ada yang selama itu</string>
+    <string name="cleanup_no_old_body">Semua gambar di luar favorit masih lebih baru.</string>
+    <string name="cleanup_pick">Belum ada yang dipilih</string>
+    <string name="cleanup_delete">Hapus %1$s (%2$s)</string>
 </resources>

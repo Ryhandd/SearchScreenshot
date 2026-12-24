@@ -10,14 +10,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Builds a page the way the OCR would: every char 20 px wide, every line 40 px high. */
+/** Builds a page the way the OCR would: every char 20 px wide, and a line 40 px high unless it says otherwise. */
 class PageBuilder(private val width: Int = 1080, private val height: Int = 2400) {
     private val lines = mutableListOf<Line>()
 
-    fun at(x: Int, y: Int, text: String) = apply {
+    fun at(x: Int, y: Int, text: String, high: Int = 40) = apply {
         var left = x
         lines += Line(text.split(' ').map { w ->
-            Word(w, Box(left, y, left + w.length * 20, y + 40)).also { left += w.length * 20 + 20 }
+            Word(w, Box(left, y, left + w.length * 20, y + high)).also { left += w.length * 20 + 20 }
         })
     }
 

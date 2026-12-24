@@ -6,6 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
+import com.ryhandd.searchscreenshot.data.Copies
+import com.ryhandd.searchscreenshot.data.Folder
+import com.ryhandd.searchscreenshot.data.Folders
+import com.ryhandd.searchscreenshot.data.History
 import com.ryhandd.searchscreenshot.data.MediaScreens
 import com.ryhandd.searchscreenshot.data.ShotDb
 import com.ryhandd.searchscreenshot.scan.Ocr
@@ -28,9 +32,13 @@ class App : Application() {
     private val failures = CoroutineExceptionHandler { _, e -> Log.e("App", "Scan failed", e) }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + failures)
-    val media by lazy { MediaScreens(this) }
+    val folders by lazy { Folders(this) }
+    val media by lazy { MediaScreens(this, folders) }
     val db by lazy { ShotDb(this) }
-    val scanner by lazy { Scanner(media, db, Ocr(this)) }
+    val ocr by lazy { Ocr(this) }
+    val scanner by lazy { Scanner(media, db, ocr) }
+    val copies by lazy { Copies(this) }
+    val history by lazy { History(this) }
     val lock by lazy { AppLock(this) }
     val looks by lazy { Looks(this) }
 
@@ -53,6 +61,12 @@ class App : Application() {
             delay(400)
             do scanner.run() while (scanner.isStale)
         }
+    }
+
+    /** The pictures in there are read right away, or forgotten. */
+    fun read(folder: Folder, on: Boolean) {
+        folders.set(folder, on)
+        scanSoon()
     }
 
     /** Called once the app may read images: read now, and keep watching after the app is closed. */

@@ -55,6 +55,18 @@ object Icons {
         "M12 14.500v2",
     )
 
+    val Star = icon("star", STAR)
+
+    /** Lies under [Star] when it is switched on. */
+    val StarFilled: ImageVector = ImageVector.Builder("star_filled", 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes(STAR), fill = SolidColor(Color.Black)).build()
+
+    /** A line of text that has been blacked out, between two that have not. */
+    val Cover = icon("cover", "M4.500 5.500h15", "M4.500 18.500h9", "M4.500 10h15v4h-15z", "M5.500 11.400h13", "M5.500 12.600h13")
+    val Clock = icon("clock", "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0 -16z", "M12 7.800v4.500l3 1.800")
+
+    private const val STAR = "M12 4l2.500 5.100l5.600 0.800l-4.050 3.950l0.950 5.550l-5 -2.620l-5 2.620l0.950 -5.550l-4.050 -3.950l5.600 -0.800z"
+
     private fun icon(name: String, vararg paths: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             for (path in paths) {

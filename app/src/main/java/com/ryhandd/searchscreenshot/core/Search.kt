@@ -98,7 +98,10 @@ object Norm {
      */
     fun meant(text: String): String = WRONG_START.replace(text) { if (it.value == "l") "i" else "o" }
 
-    /** What gets stored for searching: folded lines, copies of them where numbers or first letters differ, and the look of all of them. */
+    /**
+     * What gets stored for searching: folded lines, copies of them where numbers or first letters differ, and the look of all
+     * of them. QR codes are never misread, so they are only folded.
+     */
     fun searchText(page: Page): String {
         val plain = page.lines.map { fold(it.text) }
         val squeezed = plain.map(::squeeze)
@@ -108,6 +111,7 @@ object Norm {
             squeezed.filterIndexedTo(this) { i, s -> s != plain[i] }
             meant.filterIndexedTo(this) { i, s -> s != squeezed[i] }
             squeezed.mapTo(this) { shapes(it) }
+            page.codes.orEmpty().mapTo(this) { fold(it.text) }
         }.joinToString("\n")
     }
 }
@@ -166,6 +170,10 @@ object Matcher {
             found += exact
             // Words that were read correctly look right as well, and are marked already.
             found += similar.filter { s -> exact.none { s.centerX in it.left..it.right } }
+        }
+        for (code in page.codes.orEmpty()) {
+            val text = Norm.fold(code.text)
+            if (spellings.any { it in text }) found += code.box
         }
         return found.sortedWith(compareBy({ it.top }, { it.left }))
     }

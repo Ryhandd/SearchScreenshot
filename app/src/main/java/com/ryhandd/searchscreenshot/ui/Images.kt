@@ -2,9 +2,8 @@ package com.ryhandd.searchscreenshot.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapRegionDecoder
-import android.graphics.Rect
+import android.net.Uri
+import android.util.Log
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
@@ -13,6 +12,8 @@ import com.ryhandd.searchscreenshot.core.Box
 import com.ryhandd.searchscreenshot.core.Crop
 import com.ryhandd.searchscreenshot.core.Matcher
 import com.ryhandd.searchscreenshot.core.Query
+import com.ryhandd.searchscreenshot.core.Twins
+import com.ryhandd.searchscreenshot.data.ImageFile
 import com.ryhandd.searchscreenshot.data.Shot
 import com.ryhandd.searchscreenshot.data.ShotDb
 import java.io.IOException
@@ -42,14 +43,17 @@ class Images(private val context: Context, private val db: ShotDb) {
      * Small picture for the gallery, made and cached by Android itself. Android would squeeze a very tall
      * screenshot into a blur a few pixels wide, so of those only the top is shown, but sharp.
      */
-    suspend fun thumbnail(shot: Shot, width: Int): ImageBitmap? = load("t${shot.id}/$width") {
-        if (shot.height > shot.width * 5 / 2) {
-            region(shot.id) {
-                val top = Rect(0, 0, it.width, minOf(it.width * 2, it.height))
-                it.decodeRegion(top, sampled(it.width / width.coerceAtLeast(1)))
-            }
-        } else {
-            context.contentResolver.loadThumbnail(shot.uri, Size(width, width * 2), null)
+    suspend fun thumbnail(shot: Shot, width: Int): ImageBitmap? {
+        val key = "t${shot.id}/$width"
+        cache[key]?.let { return it.asImageBitmap() }
+        return withContext(decoding) {
+            decode {
+                if (shot.height > shot.width * 5 / 2) {
+                    file(shot.uri) { it.part(Box(0, 0, it.width, minOf(it.width * 2, it.height)), sample(it.width, width)) }
+                } else {
+                    context.contentResolver.loadThumbnail(shot.uri, Size(width, width * 2), null)
+                }
+            }?.also { cache.put(key, it) }?.asImageBitmap()
         }
     }
 
@@ -59,9 +63,9 @@ class Images(private val context: Context, private val db: ShotDb) {
         val boxes = Matcher.find(page, query)
         val crop = Crop.strip(page.width, page.height, boxes)
         val key = "s$id/${crop.left},${crop.top},${crop.width}/$width"
-        val bitmap = cache[key] ?: decode {
-            region(id) { it.decodeRegion(crop.toRect(), sampled(crop.width / width.coerceAtLeast(1))) }
-        }?.also { cache.put(key, it) } ?: return@withContext null
+        val bitmap = cache[key]
+            ?: decode { file(Shot.uriOf(id)) { it.part(crop, sample(crop.width, width)) } }?.also { cache.put(key, it) }
+            ?: return@withContext null
         val scale = bitmap.width.toFloat() / crop.width
         val marks = boxes
             .filter { it.bottom > crop.top && it.top < crop.bottom && it.right > crop.left && it.left < crop.right }
@@ -69,59 +73,69 @@ class Images(private val context: Context, private val db: ShotDb) {
         Strip(bitmap.asImageBitmap(), crop, marks, boxes.size)
     }
 
-    /** Opens a screenshot for the detail screen. */
-    suspend fun open(id: Long): Picture? = withContext(decoding) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    /** Opens a picture to look at it closely. */
+    suspend fun open(uri: Uri): Picture? = withContext(decoding) {
         decode {
-            stream(id).use { BitmapFactory.decodeStream(it, null, bounds) }
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > Picture.MAX_SIDE) sample *= 2
-            stream(id).use { BitmapFactory.decodeStream(it, null, sampled(sample)) }?.let { base ->
-                Picture(bounds.outWidth, bounds.outHeight, base, sample) { region(id) { decoder -> decoder.decodeRegion(it, null) } }
+            file(uri) { image ->
+                var sample = 1
+                while (maxOf(image.width, image.height) / sample > MAX_SIDE || image.width / sample * (image.height / sample) > MAX_PIXELS) sample *= 2
+                Picture(image.width, image.height, image.whole(sample), sample) { area -> decode { file(uri) { it.part(area) } } }
             }
         }
     }
 
-    private suspend fun load(key: String, make: () -> Bitmap?): ImageBitmap? {
-        cache[key]?.let { return it.asImageBitmap() }
-        return withContext(decoding) { decode(make)?.also { cache.put(key, it) }?.asImageBitmap() }
-    }
-
-    /** A screenshot can disappear at any moment, and a broken file must not take the app down. */
-    private inline fun <T> decode(block: () -> T?): T? = try {
-        block()
-    } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null
-    }
-
-    private fun stream(id: Long) = context.contentResolver.openInputStream(Shot.uriOf(id)) ?: throw IOException("Gone: $id")
-
-    private fun region(id: Long, read: (BitmapRegionDecoder) -> Bitmap?): Bitmap? {
-        val decoder = stream(id).use {
-            @Suppress("DEPRECATION")
-            BitmapRegionDecoder.newInstance(it, false)
-        } ?: return null
-        return try {
-            read(decoder)
-        } finally {
-            decoder.recycle()
+    /** Tiny and grey, to compare it with others of the same size. */
+    suspend fun look(uri: Uri): ByteArray? = withContext(decoding) {
+        decode {
+            file(uri) { image ->
+                val sample = minOf(sample(image.width, Twins.WIDTH * 4), sample(image.height, Twins.HEIGHT * 4))
+                val small = Bitmap.createScaledBitmap(image.whole(sample), Twins.WIDTH, Twins.HEIGHT, true)
+                val pixels = IntArray(Twins.WIDTH * Twins.HEIGHT)
+                small.getPixels(pixels, 0, Twins.WIDTH, 0, 0, Twins.WIDTH, Twins.HEIGHT)
+                ByteArray(pixels.size) { (luma(pixels[it]) * 255).toInt().toByte() }
+            }
         }
     }
 
-    private fun sampled(sample: Int) = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+    private inline fun <T> file(uri: Uri, block: (ImageFile) -> T): T = ImageFile(context, uri).use(block)
+
+    /** How many times smaller a picture [from] pixels wide can be while it still fills [to] pixels. */
+    private fun sample(from: Int, to: Int): Int {
+        var sample = 1
+        while (from / (sample * 2) >= to.coerceAtLeast(1)) sample *= 2
+        return sample
+    }
+
+    private companion object {
+        /** No larger picture fits on the graphics chip of every phone. */
+        const val MAX_SIDE = 4096
+
+        /** Twice the pixels of an ordinary screenshot. Photos have many more, and take a lot of memory. */
+        const val MAX_PIXELS = 6_000_000
+    }
 }
 
-/** An opened screenshot. Very tall ones have a reduced [base] and sharp tiles that are read when needed. */
+/** A picture can disappear at any moment, and a broken or huge one must not take the app down. */
+private inline fun <T> decode(block: () -> T): T? = try {
+    block()
+} catch (_: IOException) {
+    null
+} catch (_: SecurityException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
+} catch (e: OutOfMemoryError) {
+    Log.w("Images", "A picture is too large", e)
+    null
+}
+
+/** An opened picture. Very large ones have a reduced [base] and sharp tiles that are read when needed. */
 class Picture(
     val width: Int,
     val height: Int,
     private val bitmap: Bitmap,
     val sample: Int,
-    private val read: (Rect) -> Bitmap?,
+    private val read: (Box) -> Bitmap?,
 ) {
     val base: ImageBitmap = bitmap.asImageBitmap()
     val tiles: Int get() = if (sample == 1) 0 else (height + TILE - 1) / TILE
@@ -131,24 +145,15 @@ class Picture(
     fun tileBox(index: Int) = Box(0, index * TILE, width, minOf((index + 1) * TILE, height))
 
     suspend fun tile(index: Int): ImageBitmap? = turn.withLock {
-        withContext(Dispatchers.IO) {
-            try {
-                read(tileBox(index).toRect())?.asImageBitmap()
-            } catch (_: IOException) {
-                null
-            }
-        }
+        withContext(Dispatchers.IO) { read(tileBox(index))?.asImageBitmap() }
     }
 
     fun mark(box: Box) = Mark(box, bitmap.isDarkAround(box, bitmap.width.toFloat() / width))
 
     companion object {
-        const val MAX_SIDE = 4096
         const val TILE = 1024
     }
 }
-
-private fun Box.toRect() = Rect(left, top, right, bottom)
 
 /** Looks at the pixels along the top and bottom edge of a box, where there is background but no text. */
 private fun Bitmap.isDarkAround(box: Box, scale: Float): Boolean {

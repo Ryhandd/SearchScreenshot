@@ -4,12 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +16,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,14 +37,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryhandd.searchscreenshot.BuildConfig
 import com.ryhandd.searchscreenshot.R
+import com.ryhandd.searchscreenshot.data.Folder
 import com.ryhandd.searchscreenshot.data.MediaScreens.Access
+import com.ryhandd.searchscreenshot.security.AppLock
 
 /** First start: what the app does, and the one permission it needs. */
 @Composable
@@ -89,7 +85,7 @@ fun WelcomeScreen(denied: Boolean, canAsk: Boolean, onAllow: () -> Unit, onPhone
         InkButton(
             stringResource(if (inSettings) R.string.phone_settings else R.string.welcome_button),
             Modifier.fillMaxWidth().testTag("allow"),
-            if (inSettings) onPhoneSettings else onAllow,
+            onClick = if (inSettings) onPhoneSettings else onAllow,
         )
         Spacer(Modifier.height(20.dp))
     }
@@ -162,7 +158,7 @@ fun LockScreen(onUnlock: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.locked_body), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
         Spacer(Modifier.height(24.dp))
-        InkButton(stringResource(R.string.unlock), Modifier.testTag("unlock"), onUnlock)
+        InkButton(stringResource(R.string.unlock), Modifier.testTag("unlock"), onClick = onUnlock)
     }
 }
 
@@ -171,6 +167,7 @@ class SettingsActions(
     val lock: (Boolean) -> Unit,
     val phoneSecurity: () -> Unit,
     val access: () -> Unit,
+    val cleanup: () -> Unit,
     val source: () -> Unit,
 )
 
@@ -178,7 +175,9 @@ class SettingsActions(
 fun SettingsScreen(vm: MainViewModel, actions: SettingsActions) {
     val theme by vm.looks.theme.collectAsStateWithLifecycle()
     val lockOn by vm.lock.enabled.collectAsStateWithLifecycle()
+    val lockDelay by vm.lock.delay.collectAsStateWithLifecycle()
     val access by vm.access.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     // Checked again on every return, because the screen lock is set up in the phone's own settings.
     var canLock by remember { mutableStateOf(vm.lock.available) }
@@ -190,57 +189,59 @@ fun SettingsScreen(vm: MainViewModel, actions: SettingsActions) {
     Column(Modifier.fillMaxSize().background(palette.paper).safeDrawingPadding().testTag("settings_screen")) {
         TopBar(stringResource(R.string.settings), actions.back)
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            ThemeChoice(theme, vm.looks::use)
-            HorizontalDivider(color = palette.line)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("lock_switch")
-                    .then(
-                        if (canLock) Modifier.toggleable(lockOn, role = Role.Switch, onValueChange = actions.lock)
-                        else Modifier.clickable(role = Role.Button, onClick = actions.phoneSecurity),
-                    )
-                    .heightIn(min = 64.dp)
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Texts(
-                    stringResource(R.string.settings_lock),
-                    stringResource(if (canLock) R.string.settings_lock_body else R.string.settings_lock_missing),
-                    Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(16.dp))
-                Switch(
-                    checked = lockOn,
-                    onCheckedChange = null,
-                    enabled = canLock,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = palette.onMarker,
-                        checkedTrackColor = palette.marker,
-                        checkedBorderColor = palette.onMarker,
-                        uncheckedThumbColor = palette.muted,
-                        uncheckedTrackColor = palette.surface,
-                        uncheckedBorderColor = palette.muted,
-                    ),
-                )
+            // All choices side by side, because the whole screen shows at once what each of them does.
+            Choices(stringResource(R.string.settings_theme)) {
+                Segments(Theme.entries, theme, { stringResource(it.label) }, { "theme_${it.name}" }, vm.looks::use)
             }
-            HorizontalDivider(color = palette.line)
+            Line()
+            Toggle(
+                stringResource(R.string.settings_lock),
+                stringResource(if (canLock) R.string.settings_lock_body else R.string.settings_lock_missing),
+                "lock_switch",
+                lockOn,
+                actions.lock,
+                instead = if (canLock) null else actions.phoneSecurity,
+            )
+            if (lockOn) {
+                Choices(stringResource(R.string.settings_lock_delay), Modifier.padding(bottom = 4.dp)) {
+                    Segments(AppLock.DELAYS, lockDelay, { delayText(it) }, { "lock_delay_$it" }, vm.lock::setDelay)
+                }
+            }
+            Line()
             Entry(
                 stringResource(R.string.settings_access),
-                stringResource(if (access == Access.FULL) R.string.settings_access_full else R.string.settings_access_partial),
+                stringResource(
+                    when {
+                        access != Access.FULL -> R.string.settings_access_partial
+                        folders.isEmpty() -> R.string.settings_access_full
+                        else -> R.string.settings_access_folders
+                    },
+                ),
                 "access",
                 actions.access,
             )
-            HorizontalDivider(color = palette.line)
+            for (folder in Folder.entries) {
+                Line()
+                Toggle(
+                    stringResource(folder.label),
+                    stringResource(if (folder == Folder.WHATSAPP) R.string.folder_whatsapp_body else R.string.folder_download_body),
+                    "folder_${folder.name}",
+                    folder in folders,
+                    { vm.read(folder, it) },
+                )
+            }
+            Line()
             Entry(
-                stringResource(R.string.settings_index),
+                stringResource(if (folders.isEmpty()) R.string.settings_index else R.string.settings_index_mixed),
                 stringResource(R.string.settings_index_body, number(scan.done), number(scan.total)),
                 "index",
                 null,
             )
-            HorizontalDivider(color = palette.line)
+            Line()
+            Entry(stringResource(R.string.cleanup), stringResource(R.string.settings_cleanup_body), "open_cleanup", actions.cleanup)
+            Line()
             Entry(stringResource(R.string.settings_offline), stringResource(R.string.settings_offline_body), "offline", null)
-            HorizontalDivider(color = palette.line)
+            Line()
             Entry(
                 stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                 stringResource(R.string.settings_source),
@@ -251,49 +252,52 @@ fun SettingsScreen(vm: MainViewModel, actions: SettingsActions) {
     }
 }
 
-/** All choices side by side, because the whole screen shows at once what each of them does. */
 @Composable
-private fun ThemeChoice(selected: Theme, onSelect: (Theme) -> Unit) {
-    val colors = palette
-    val frame = RoundedCornerShape(14.dp)
-    val field = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-        Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+private fun delayText(seconds: Int) =
+    if (seconds == 0) stringResource(R.string.lock_delay_none) else stringResource(R.string.lock_delay_minutes, seconds / 60)
+
+@Composable
+private fun Line() = HorizontalDivider(color = palette.line)
+
+@Composable
+private fun Choices(title: String, modifier: Modifier = Modifier, choices: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = palette.ink)
         Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .clip(frame)
-                .background(colors.surface)
-                .border(1.dp, colors.line, frame)
-                .padding(4.dp)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            for (theme in Theme.entries) {
-                val active = theme == selected
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(field)
-                        .then(if (active) Modifier.background(colors.marker).border(1.6.dp, colors.onMarker, field) else Modifier)
-                        .testTag("theme_${theme.name}")
-                        .selectable(active, role = Role.RadioButton) { onSelect(theme) }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(theme.label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (active) colors.onMarker else colors.muted,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
+        choices()
+    }
+}
+
+/** Something to switch on and off. When that is not possible, a tap does something else [instead]. */
+@Composable
+private fun Toggle(title: String, body: String, tag: String, on: Boolean, onChange: (Boolean) -> Unit, instead: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+            .then(
+                if (instead == null) Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange)
+                else Modifier.clickable(role = Role.Button, onClick = instead),
+            )
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Texts(title, body, Modifier.weight(1f))
+        Spacer(Modifier.width(16.dp))
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            enabled = instead == null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onMarker,
+                checkedTrackColor = palette.marker,
+                checkedBorderColor = palette.onMarker,
+                uncheckedThumbColor = palette.muted,
+                uncheckedTrackColor = palette.surface,
+                uncheckedBorderColor = palette.muted,
+            ),
+        )
     }
 }
 

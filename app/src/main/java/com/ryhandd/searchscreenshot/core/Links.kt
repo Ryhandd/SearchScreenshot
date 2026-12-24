@@ -1,6 +1,6 @@
 package com.ryhandd.searchscreenshot.core
 
-/** Finds web addresses in OCR text, including ones without "https://" and ones wrapped over lines. */
+/** Finds web addresses in OCR text, including ones without "https://" and ones wrapped over lines, and in QR codes. */
 object Links {
 
     /** Common enough to trust without a path: "tokolangkah.id". */
@@ -26,6 +26,10 @@ object Links {
         val urls = LinkedHashSet<String>()
         val lines = page.lines
         for (i in lines.indices) urls += findIn(join(lines, i))
+        for (code in page.codes.orEmpty()) {
+            val content = QrContent.of(code.text)
+            if (content.what == QrContent.What.LINK) urls += lowerHost(content.value) else urls += findIn(code.text)
+        }
         return urls.toList()
     }
 
