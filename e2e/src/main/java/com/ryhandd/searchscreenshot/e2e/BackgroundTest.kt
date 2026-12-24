@@ -29,15 +29,14 @@ class BackgroundTest {
     }
 
     private fun takeScreenshotAndWait() {
-        val code = Phone.randomCode()
-        assertFalse(Sss.hasRead(code.lowercase()))
+        val word = Sss.newWord()
         assertFalse("nobody may have opened the app for this test", Sss.isOpen())
-        Phone.takeScreenshotOf("Kode booking $code")
-        eventually(120) { assertTrue("the new screenshot was not read in the background", Sss.hasRead(code.lowercase())) }
+        Phone.takeScreenshotOf("Kode booking $word")
+        eventually(120) { assertTrue("the new screenshot was not read in the background", Sss.hasRead(word.lowercase())) }
 
         Phone.device.pressHome()
         Sss.start()
-        Sss.type(code)
+        Sss.type(word)
         Sss.summary("1 screenshot cocok")
         // The picture comes a moment after the text.
         eventually(20) {

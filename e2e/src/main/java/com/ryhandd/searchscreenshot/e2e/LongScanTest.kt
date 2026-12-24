@@ -84,7 +84,7 @@ class LongScanTest {
     @Test fun newScreenshotsDoNotWaitForTheOldOnes() {
         startWithManyScreenshots(notifications = true)
         Sss.leave()
-        val during = Phone.randomCode()
+        val during = Sss.newWord()
         Phone.takeScreenshotOf("Kode booking $during")
         eventually(30) { assertTrue("the new screenshot was not read", Sss.hasRead(during.lowercase())) }
         val then = waitForNotification()
@@ -93,7 +93,7 @@ class LongScanTest {
         // Afterwards everything is as before: no service and no notification, only a job that waits for the next one.
         eventually(300) { assertFalse("the service does not end", isStaying()) }
         Sss.loseProcess()
-        val after = Phone.randomCode()
+        val after = Sss.newWord()
         Phone.takeScreenshotOf("Kode booking $after")
         eventually(120) { assertTrue("nothing is waiting for new screenshots any more", Sss.hasRead(after.lowercase())) }
         assertFalse(isStaying())
@@ -143,7 +143,8 @@ class LongScanTest {
         startWithManyScreenshots(notifications = true)
         eventually { Sss.find("gallery").fling(Direction.DOWN) }
         eventually {
-            Sss.all("thumbnail").last().click()
+            // Not one at the very bottom, where Android's own buttons may be in front of it.
+            Sss.all("thumbnail").lastOrNull { it.visibleCenter.y < Phone.device.displayHeight * 5 / 6 }?.click()
             SystemClock.sleep(700)
             Sss.find("status")
         }

@@ -92,6 +92,14 @@ object Sss {
         return (hits.toIntOrNull() ?: 0) > 0
     }
 
+    /** A word that is on no screenshot yet, and an ordinary one: random letters are misread now and then. */
+    fun newWord() = WORDS.shuffled().first { !hasRead(it.lowercase()) }
+
+    private val WORDS = listOf(
+        "JEMBATAN", "PERAHU", "GUNUNG", "TANGGA", "MENARA", "PAYUNG", "BENDERA", "KOMPAS", "KELAPA", "PEPAYA", "RAMBUTAN", "MANGGA",
+        "SEMANGKA", "KENTANG", "JAGUNG", "KACANG", "WORTEL", "KANGKUNG", "GAJAH", "KERBAU", "ANGSA", "ELANG", "MUSANG", "LANDAK",
+    )
+
     // ---- screen ----
 
     fun has(tag: String) = device.hasObject(By.res(tag))
